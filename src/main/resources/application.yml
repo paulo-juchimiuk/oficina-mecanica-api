@@ -23,6 +23,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    placeholders:
+      senha_autenticacao: ${SENHA_AUTENTICACAO:autenticacao_local}
 
 server:
   port: 8080

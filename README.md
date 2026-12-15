@@ -2,7 +2,7 @@
 
 API de gestão para oficina mecânica de médio porte: ordem de serviço, orçamento com aprovação do cliente, controle de estoque e acompanhamento do atendimento. Back-end em **Clean Architecture**, com o domínio modelado por DDD.
 
-Tech Challenge da pós-graduação em Arquitetura de Software (FIAP). A **Fase 1** entregou o domínio, a API e o ambiente local. A **Fase 2** evolui esta mesma aplicação: a arquitetura passa a ser Clean Architecture com a regra de dependência provada no build (ADR-025), e o atendimento ganha o pedido inicial do cliente na abertura, a fila de atendimento com exclusão lógica das encerradas, a notificação externa de aprovação do orçamento e o aviso por e-mail a cada mudança de status (ADR-026). E a aplicação passa a rodar em Kubernetes na AWS, num cluster EKS que o Terraform provisiona junto com o banco (ADR-028), publicada por manifestos e por uma pipeline de CI/CD que também provisiona e destrói o ambiente, com escala automática pela CPU (ADR-029).
+Tech Challenge da pós-graduação em Arquitetura de Software (FIAP). A **Fase 1** entregou o domínio, a API e o ambiente local. A **Fase 2** evolui esta mesma aplicação: a arquitetura passa a ser Clean Architecture com a regra de dependência provada no build (ADR-025), e o atendimento ganha o pedido inicial do cliente na abertura, a fila de atendimento com exclusão lógica das encerradas, a notificação externa de aprovação do orçamento e o aviso por e-mail a cada mudança de status (ADR-026). E a aplicação passa a rodar em Kubernetes na AWS, num cluster EKS que o Terraform provisiona junto com o banco (ADR-028), publicada por manifestos e por uma pipeline de CI/CD que também provisiona e destrói o ambiente, com escala automática pela CPU (ADR-029). A **Fase 3** divide a solução em quatro repositórios (ADR-030): o cluster e o balanceador interno num repositório de Terraform, o banco, que passa a ser gerenciado, um Amazon RDS for PostgreSQL, em outro (ADR-031), a autenticação e o API Gateway num terceiro (ADR-036), e esta aplicação, publicada por pull request em homologação e em produção (ADR-032, ADR-037).
 
 ## Objetivos
 
@@ -12,7 +12,7 @@ A primeira versão substituiu a planilha pelo registro que o próprio fluxo de t
 
 **O objetivo desta fase é evoluir essa aplicação para garantir qualidade, resiliência e escalabilidade.** A mudança de fundo é arquitetural, e ela deixa de ser promessa de documento porque o build prova: as dependências apontam para o centro e o framework não entra no anel dos casos de uso. Sobre essa base, o atendimento ganha o que o fluxo pedia e não tinha: o cliente pede serviço já na abertura, a fila mostra primeiro o que está na bancada e esconde o que já saiu, a resposta ao orçamento chega de fora por notificação, e cada mudança de status é avisada ao cliente por e-mail.
 
-A outra metade do objetivo é o ambiente. Ele deixa de depender de alguém lembrar a sequência de comandos: o cluster e o banco nascem de código, pela pipeline ou pelo terminal, e são destruídos ao fim de cada uso; cada push na `main` é construído e testado pela pipeline e, com o cluster de pé, publicado nele; a publicação troca as réplicas sem perder chamada, e a aplicação ganha réplicas quando a carga sobe e as devolve quando ela cai.
+A outra metade do objetivo é o ambiente. Ele deixa de depender de alguém lembrar a sequência de comandos: o cluster e o banco nascem de código, pela pipeline ou pelo terminal, e são destruídos ao fim de cada uso; cada merge na `homologacao` e na `main` é construído e testado pela pipeline e, com o ambiente de pé, publicado nele; a publicação troca as réplicas sem perder chamada, e a aplicação ganha réplicas quando a carga sobe e as devolve quando ela cai.
 
 O recorte segue sendo de MVP: back-end, com gestão de ordens de serviço, clientes e peças, e a única tela é a página pública de resposta ao orçamento.
 
@@ -24,9 +24,9 @@ Event Storming dos dois fluxos, Domain Storytelling (AS-IS e TO-BE), Context Map
 
 ## Vídeo de demonstração
 
-O ambiente em execução na AWS: o provisionamento da infraestrutura, a pipeline de CI/CD, o deploy no cluster, o consumo das APIs e a escalabilidade automática.
+O vídeo da Fase 2 mostra o ambiente em execução na AWS: o provisionamento da infraestrutura, a pipeline de CI/CD, o deploy no cluster, o consumo das APIs e a escalabilidade automática.
 
-**Link do vídeo:** https://youtu.be/syAbocY3Xqw
+**Link do vídeo da Fase 2:** https://youtu.be/syAbocY3Xqw
 
 ## O que o sistema faz
 
@@ -53,27 +53,32 @@ O enunciado da fase nomeia os status em português corrente, e a API responde id
 
 A **listagem sem filtro** devolve a fila de atendimento nesta ordem de prioridade: `EM_EXECUCAO`, `AGUARDANDO_APROVACAO`, `EM_DIAGNOSTICO`, `RECEBIDA`, e dentro do mesmo status da mais antiga para a mais nova. As OSs `FINALIZADA`, `ENTREGUE` e `CANCELADA` ficam fora dela. **A exclusão é lógica:** o registro continua respondendo pela consulta por identificador e reaparece quando o filtro `?status=` o pede.
 
+## Tecnologias
+
+| Tecnologia | Versão | Para quê |
+|---|---|---|
+| Java | 25, fixada em [`.sdkmanrc`](.sdkmanrc) (25.0.4) | a linguagem (ADR-001) |
+| Spring Boot | 4.1.0 | REST, validação, JPA, segurança com JWT e e-mail |
+| Maven | 3.9.9 | o build |
+| PostgreSQL | 18: `postgres:18-alpine` no compose, Amazon RDS na nuvem | o banco (ADR-002, ADR-031) |
+| Flyway | o da versão do Spring Boot | o schema, criado no boot |
+| springdoc-openapi | 3.1.0 | o Swagger, gerado do código |
+| JUnit, Testcontainers e ArchUnit | Testcontainers 2.0.5, ArchUnit 1.4.1 | os testes, contra o banco real, e a regra de dependência da arquitetura |
+| JaCoCo | 0.8.15 | a cobertura e o gate de 80% nos domínios |
+| Mailpit | `axllent/mailpit:v1.21` | a caixa de e-mail do ambiente |
+| Docker e Docker Compose | testado com 29.8.2 e v5.5.1 | a imagem da aplicação e a execução local |
+| Kubernetes | 1.35, no Amazon EKS | a publicação, com HPA |
+| GitHub Actions e GitHub Container Registry | runner `ubuntu-24.04` | a pipeline e o registro da imagem |
+
 ## Desenho da arquitetura
 
-O ambiente desenhado roda na AWS e é descartável: ele é criado e destruído a cada uso, e não descreve um ambiente de produção (ADR-028). Os dois primeiros desenhos seguem o C4 Model e continuam o C4 de Contexto e de Contêiner da documentação DDD: o diagrama de componentes abre o contêiner da API REST, e o diagrama de implantação mostra onde cada contêiner roda.
+O diagrama de componentes segue o C4 Model e continua o C4 de Contexto e de Contêiner da documentação DDD: ele abre o contêiner da API REST.
 
 ### Componentes da aplicação
 
 ![Diagrama de componentes da API REST: controllers, casos de uso, entidades e gateways, com o banco de dados e o serviço de e-mail](docs/arquitetura/componentes.svg)
 
-Os pacotes de cada contexto delimitado estão em "Estrutura do projeto", e a regra de dependência, com o teste que a prova, no ADR-025.
-
-### Infraestrutura provisionada
-
-![Diagrama de implantação na AWS: conta, VPC, cluster EKS, namespaces oficina e kube-system, a máquina de quem opera com o port-forward e o registro de imagens](docs/arquitetura/infraestrutura.svg)
-
-Cada caixa diz de onde vem: o `terraform apply` de [`infra/`](infra/) cria a rede, o cluster, o `metrics-server`, o namespace e o banco, e os manifestos de [`k8s/`](k8s/) publicam o resto. Os comandos estão em "Provisionamento com Terraform" e "Deploy em Kubernetes".
-
-### Fluxo de deploy
-
-![Fluxo de deploy da pipeline de CI/CD: build e testes, imagem no GitHub Container Registry, deploy no cluster EKS por OIDC e o workflow que provisiona e destrói o ambiente](docs/arquitetura/fluxo-de-deploy.svg)
-
-Cada passo, com o nome que aparece no log, está em "Pipeline de CI/CD".
+Os pacotes de cada contexto delimitado estão em "Estrutura do projeto", e a regra de dependência, com o teste que a prova, no ADR-025. Onde a aplicação roda na nuvem, a rede, o cluster e o banco, está nos READMEs dos repositórios de infraestrutura, listados em "O ambiente na AWS".
 
 ## Pré-requisitos
 
@@ -83,9 +88,11 @@ Cada passo, com o nome que aparece no log, está em "Pipeline de CI/CD".
 | Execução local com Docker Compose | Docker Compose | v5.5.1 |
 | Execução local sem Docker e testes | Java | 25.0.4, fixada em [`.sdkmanrc`](.sdkmanrc) |
 | Execução local sem Docker e testes | Maven | 3.9.9 |
-| Provisionamento com Terraform e deploy em Kubernetes | conta AWS e `aws` CLI | 2.37.9 |
-| Provisionamento com Terraform e deploy em Kubernetes | Terraform | 1.16.1 |
-| Provisionamento com Terraform e deploy em Kubernetes | `kubectl` | v1.35.9 |
+| Deploy em Kubernetes | conta AWS e `aws` CLI | 2.37.9 |
+| Deploy em Kubernetes | `kubectl` | v1.35.9 |
+| Deploy em Kubernetes | `jq` | 1.8.1 |
+
+O Terraform não é pré-requisito deste repositório: ele está nos três repositórios de infraestrutura, com os próprios pré-requisitos.
 
 ## Execução local com Docker Compose
 
@@ -114,7 +121,7 @@ O que já vem carregado: **uma Ordem de Serviço em cada um dos sete status**, c
 - A carga acontece na **primeira subida**. Como o banco usa volume nomeado, subir de novo não recarrega, e o serviço `seed` detecta que já há dados e não faz nada. Para recomeçar do zero, `docker compose down -v && docker compose up --build`.
 
 - API: `http://localhost:8080/api/v1`
-- Banco: PostgreSQL 18 em `localhost:5432` (base, usuário e senha `oficina`, `oficina` e `oficina_local`, apenas para o ambiente local)
+- Banco: PostgreSQL 18 em `localhost:5432` (base, usuário e senha `oficina`, `oficina` e `oficina_local`, apenas para o ambiente local). O papel só de leitura `autenticacao` nasce na migration com a senha `autenticacao_local`, também só para o ambiente local; na nuvem, a senha vem do Secrets Manager
 - Caixa de e-mail do ambiente: `http://localhost:8025`. É onde chegam o orçamento e o aviso de cada mudança de status, sem provedor externo e sem credencial (ADR-007).
 
 ## Collection das APIs: Swagger e contrato OpenAPI
@@ -162,119 +169,78 @@ Este caminho sobe o banco **vazio**, porque o serviço `seed` não entra nele. O
 docker compose run --rm --no-deps seed
 ```
 
-## Provisionamento com Terraform
+## O ambiente na AWS
 
-**Quem não tem conta AWS roda a aplicação pela [execução local com Docker Compose](#execução-local-com-docker-compose) e vê o cluster no vídeo.** Esta seção reproduz o ambiente na nuvem, e ele custa: cerca de US$ 0,20 por hora com o cluster de pé, e de 10 a 15 minutos para subir e outro tanto para destruir.
+**Quem não tem conta AWS roda a aplicação pela [execução local com Docker Compose](#execução-local-com-docker-compose).** Esta seção reproduz o ambiente na nuvem, e ele custa cerca de US$ 0,25 por hora com tudo de pé.
 
-O ambiente de execução em Kubernetes é provisionado por código, no diretório [`infra/`](infra/), na AWS: a rede, um cluster EKS de dois nós, os complementos do cluster e o banco de dados dentro dele, com segredo, volume persistente, Deployment e Service (ADR-028). **O que cada recurso é, os pré-requisitos e o porquê de cada decisão estão em [`infra/README.md`](infra/README.md).**
+O ambiente é provisionado por Terraform em três repositórios, e este publica a aplicação nele (ADR-030). Um repositório lê o que outro criou por parâmetros do SSM Parameter Store, com o prefixo `/oficina/`, e por isso a ordem de subida é a das dependências:
 
-**Uma vez por conta, antes do primeiro `apply`**, porque o próprio Terraform depende disso: o bucket do estado e a cota de vCPUs, nos pré-requisitos de [`infra/README.md`](infra/README.md), e a identidade da pipeline, que é o provedor de identidade do GitHub na conta e a role que a pipeline assume. A role só aceita quem chega pela branch `main` deste repositório; o porquê está na seção da pipeline (ADR-029).
+| Ordem | Repositório | O que cria |
+|---|---|---|
+| 1 | [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes) | a rede, o cluster EKS de dois nós com o `metrics-server`, o namespace `oficina`, o balanceador interno e o segredo do JWT de funcionário (ADR-031, ADR-036) |
+| 2 | [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco) | o banco gerenciado, Amazon RDS for PostgreSQL 18, nas sub-redes privadas da VPC (ADR-031) |
+| 3 | [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao) | a função de autenticação e o API Gateway |
+| 4 | este | a publicação da aplicação no cluster, na seção seguinte |
 
-```bash
-aws iam create-open-id-connect-provider \
-  --url https://token.actions.githubusercontent.com \
-  --client-id-list sts.amazonaws.com
-aws iam create-role --role-name oficina-github-actions \
-  --assume-role-policy-document file://politica-de-confianca.json
-aws iam attach-role-policy --role-name oficina-github-actions \
-  --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-```
+Para derrubar, a ordem inversa: autenticação, banco e cluster. **O que existe uma vez por conta, antes de tudo**, o bucket do estado e a role que as quatro pipelines assumem, está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply), e os comandos de subir, conferir e derrubar cada parte estão no README de cada repositório.
 
-O `politica-de-confianca.json` traz o ID da conta e os dois formatos em que o GitHub identifica a branch `main` de um repositório:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Federated": "arn:aws:iam::<id-da-conta>:oidc-provider/token.actions.githubusercontent.com"
-      },
-      "Action": "sts:AssumeRoleWithWebIdentity",
-      "Condition": {
-        "StringEquals": {
-          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": [
-            "repo:<dono>@<id-do-dono>/<repositorio>@<id-do-repositorio>:ref:refs/heads/main",
-            "repo:<dono>/<repositorio>:ref:refs/heads/main"
-          ]
-        }
-      }
-    }
-  ]
-}
-```
-
-**O provisionamento.** O `backend.hcl` recebe o nome do bucket do estado, e o `terraform.tfvars`, o ARN de quem aplica e o da role da pipeline:
-
-```bash
-cp infra/backend.hcl.example infra/backend.hcl
-cp infra/terraform.tfvars.example infra/terraform.tfvars
-terraform -chdir=infra init -backend-config=backend.hcl
-terraform -chdir=infra plan -out=plano.tfplan
-terraform -chdir=infra apply plano.tfplan
-```
-
-O `plan` mostra 32 recursos a criar. O `apply` levou 12m40s na medição, quase todo esperando a AWS criar o cluster e os nós, acompanha o banco até ele estar pronto, e termina imprimindo o nome do cluster, a região, o comando de acesso, o namespace e o endereço interno do banco. Conferindo:
-
-```bash
-aws eks update-kubeconfig --region us-east-1 --name oficina
-kubectl get nodes                                     # dois nós Ready
-kubectl -n oficina rollout status deployment/banco    # banco de pé
-terraform -chdir=infra output
-```
-
-O `update-kubeconfig` acrescenta o cluster ao `~/.kube/config` e o torna o contexto corrente; quem usa o `kubectl` com outros clusters volta para o seu com `kubectl config use-context <nome>`. O mesmo `apply`, sobre o mesmo estado, roda pela pipeline, pelo botão do workflow "Infraestrutura" (seção da pipeline).
-
-**Para desfazer**, e o ambiente é feito para ser desfeito ao fim de cada uso:
-
-```bash
-terraform -chdir=infra plan -destroy -out=destruicao.tfplan
-terraform -chdir=infra apply destruicao.tfplan
-```
-
-A destruição apaga tudo, inclusive os dados do banco, e levou 11m38s na medição. Depois dela, a conferência de que nada ficou cobrando na conta, e o que fazer se algo sobrar, estão em [`infra/README.md`](infra/README.md#como-destruir).
-
-Todos os comandos deste README rodam da raiz do repositório; por isso o Terraform é chamado com `-chdir=infra`.
+A publicação desta aplicação lê do contrato o nome do cluster, o endereço e o nome do banco, e os ARNs de três segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; e o segredo de assinatura do JWT de funcionário, gerado na nuvem. Nenhum dos três está versionado.
 
 ## Deploy em Kubernetes
 
-Com o cluster provisionado (seção anterior) e o `kubectl` apontando para ele (`aws eks update-kubeconfig`), a aplicação é publicada pelos manifestos de [`k8s/`](k8s/), aplicados com `kubectl`. A pipeline faz essa publicação a cada push na `main` (seção seguinte); os comandos abaixo fazem o mesmo à mão.
+Com o cluster e o banco de pé e o `kubectl` apontando para o cluster (`aws eks update-kubeconfig --region us-east-1 --name oficina`), a aplicação é publicada pelos manifestos de [`k8s/`](k8s/), aplicados com `kubectl`. A pipeline faz essa publicação a cada merge na `homologacao` e na `main` (seção seguinte); os comandos abaixo fazem o mesmo à mão.
 
 | Arquivo | Objeto | O que é |
 |---|---|---|
 | `oficina-app-deployment.yaml` | Deployment `oficina-app` | a API, com pedido e limite de CPU e memória, as sondas de inicialização, de prontidão e de vivacidade, e uma pausa de 10 segundos antes de desligar cada réplica, para nenhuma chamada cair numa réplica que está saindo |
-| `oficina-app-service.yaml` | Service `oficina-app` | `ClusterIP` na porta 8080, alcançado de fora do cluster por `kubectl port-forward` |
-| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, fuso horário e log de acesso |
-| `oficina-app-secret.yaml` | Secret `oficina-app` | o segredo de assinatura do JWT, com o mesmo valor de avaliação do `docker-compose.yml`. Usuário e senha do banco não estão aqui: a aplicação os lê do Secret `banco`, criado pelo Terraform |
+| `oficina-app-service.yaml` | Service `oficina-app` | `NodePort` fixo `30080`, a porta em que o balanceador interno alcança os nós (ADR-036); de fora da AWS, o acesso de quem opera é por `kubectl port-forward` |
+| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, fuso horário e log de acesso. O endereço do banco é a marca `ENDERECO_DO_BANCO`, trocada na publicação pelo endereço do RDS |
 | `oficina-app-hpa.yaml` | HorizontalPodAutoscaler `oficina-app` | de 1 a 4 réplicas, pela CPU, com alvo de 70%. O Deployment não declara `replicas`, porque o HPA é o dono do número: um valor fixo no manifesto seria reposto a cada `kubectl apply`, desfazendo a escala |
 | `email-deployment.yaml` e `email-service.yaml` | Deployment e Service `email` | a caixa de e-mail do ambiente, com a mesma imagem do compose |
-| `seed-job.yaml` | Job `seed` | a carga dos dados de demonstração, pelo mesmo `seed/carrega.sh` do compose |
+| `seed-job.yaml` | Job `seed` | a carga dos dados de demonstração, pelo mesmo `seed/carrega.sh` do compose, contra o RDS |
 
-O coletor de CPU e memória que o HPA consulta, o `metrics-server`, não está em `k8s/`: ele é um complemento do cluster, criado pelo Terraform (ADR-028). Os manifestos seguem os valores padrão do Terraform: cluster `oficina`, namespace `oficina` e banco `oficina`. Quem trocar esses valores no `terraform.tfvars` troca também em `k8s/` e nos comandos abaixo.
+**Dois Secrets não estão em `k8s/`, de propósito:** o `banco`, com o nome do banco, o usuário e a senha mestre e a senha do papel `autenticacao`, e o `oficina-app`, com o segredo do JWT. Os dois são criados na publicação a partir do Secrets Manager, e nenhum valor deles fica versionado. O coletor de CPU e memória que o HPA consulta, o `metrics-server`, também não está aqui: é um complemento do cluster, criado pelo Terraform do repositório dele.
 
-**A imagem.** O Deployment usa `ghcr.io/paulo-juchimiuk/oficina-mecanica-api:main`, que a pipeline publica a cada push na `main` no GitHub Container Registry, num pacote público: os nós do cluster a puxam sem credencial. Publicado à mão, o manifesto leva a imagem do último push; pela pipeline, ele leva a do próprio commit.
+**A imagem.** O Deployment usa `ghcr.io/paulo-juchimiuk/oficina-mecanica-api:main`, que a pipeline publica a cada merge na `main` no GitHub Container Registry, num pacote público: os nós do cluster a puxam sem credencial. Publicado à mão, o manifesto leva a imagem do último merge na `main`; pela pipeline, ele leva a do próprio commit.
 
-**A publicação:**
+**A publicação**, com os dois Secrets e o endereço do banco lidos da AWS:
 
 ```bash
+parametro() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
+segredo() { aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text; }
+MESTRE=$(segredo "$(parametro /oficina/banco/segredo-mestre-arn)")
+kubectl -n oficina create secret generic banco \
+  --from-literal=POSTGRES_DB="$(parametro /oficina/banco/nome)" \
+  --from-literal=POSTGRES_USER="$(jq -r .username <<< "$MESTRE")" \
+  --from-literal=POSTGRES_PASSWORD="$(jq -r .password <<< "$MESTRE")" \
+  --from-literal=SENHA_AUTENTICACAO="$(segredo "$(parametro /oficina/banco/segredo-autenticacao-arn)")" \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n oficina create secret generic oficina-app \
+  --from-literal=JWT_SEGREDO="$(segredo "$(parametro /oficina/aplicacao/segredo-jwt-arn)")" \
+  --dry-run=client -o yaml | kubectl apply -f -
+MANIFESTOS=$(mktemp -d)
+cp k8s/*.yaml "$MANIFESTOS"
+sed -i "s|ENDERECO_DO_BANCO|$(parametro /oficina/banco/endereco)|" \
+  "$MANIFESTOS/oficina-app-configmap.yaml" "$MANIFESTOS/seed-job.yaml"
 kubectl -n oficina delete job seed --ignore-not-found
 kubectl -n oficina create configmap seed --from-file=seed/ \
   --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -f k8s/
+kubectl apply -f "$MANIFESTOS"
 kubectl -n oficina rollout status deployment/oficina-app --timeout=300s
 kubectl -n oficina wait --for=condition=complete job/seed --timeout=300s
 ```
 
-O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram cerca de 50 segundos do `apply` ao rollout concluído.
+O endereço do banco é trocado numa cópia dos manifestos, e não no arquivo versionado, porque ele depende da conta e da região em que o banco é criado. O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram 52 segundos do `apply` ao rollout concluído, com o schema criado no RDS.
 
 **Conferindo.** O `kubectl top` passa a responder até um minuto depois de a aplicação subir, que é o tempo de o `metrics-server` colher as primeiras amostras; antes disso ele devolve `error: Metrics API not available`, e basta repetir o comando.
 
 ```bash
 kubectl -n oficina get deployment,service,configmap,secret,hpa,job
 kubectl top pods -n oficina
+kubectl -n oficina logs deployment/oficina-app | grep -E 'Successfully applied|is up to date'
 ```
+
+A última linha mostra o Flyway aplicando as migrations no RDS, ou dizendo que o schema já está em dia.
 
 **O acesso à API e à caixa de e-mail é por `port-forward`**, um terminal para cada, que fica preso enquanto o encaminhamento durar:
 
@@ -308,51 +274,56 @@ kubectl -n oficina delete pod gerador-carga
 
 A volta a 1 réplica veio 5m50s depois de o gerador ser apagado: o HPA espera a janela de estabilização de 5 minutos antes de reduzir as réplicas, para não oscilar com uma queda momentânea.
 
-A escala é só pela CPU, e a conta que exclui a memória está no ADR-029: a memória de uma réplica quase não muda entre parada e sob carga, então ela não acompanha a demanda e, somada à CPU, impediria a volta a 1 réplica.
+A escala é só pela CPU, e a conta que exclui a memória está no ADR-029, reafirmada pelo ADR-032: a memória de uma réplica quase não muda entre parada e sob carga, então ela não acompanha a demanda e, somada à CPU, impediria a volta a 1 réplica.
 
 ## Pipeline de CI/CD
 
-A pipeline é do GitHub Actions, em dois workflows, os dois em runner hospedado pelo GitHub (`ubuntu-24.04`):
+A pipeline é do GitHub Actions, no workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml), o **"CI/CD"**, em runner hospedado pelo GitHub (`ubuntu-24.04`). Ele dispara em todo `push` e `pull_request` na `homologacao` e na `main`, e pelo botão **Run workflow** da aba Actions. Os repositórios de infraestrutura têm as próprias pipelines, com o mesmo desenho (ADR-032).
 
-- [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml), o **"CI/CD"**, dispara em todo `push` e `pull_request` na `main`, e pelo botão **Run workflow** da aba Actions. Ele constrói, testa, publica a imagem e publica a aplicação no cluster.
-- [`.github/workflows/infra.yml`](.github/workflows/infra.yml), o **"Infraestrutura"**, dispara só pelo botão **Run workflow**, com a escolha entre `apply` e `destroy`. Ele provisiona ou destrói o ambiente inteiro com o Terraform, sobre o mesmo estado que o terminal usa, e mostra as saídas no resumo da execução.
+### Branches e pull requests
+
+Toda mudança entra por pull request: primeiro numa branch de trabalho para a `homologacao`, depois da `homologacao` para a `main`. As duas branches são protegidas, sem commit direto, nem do administrador, com o pull request obrigatório e a conferência da pipeline como condição do merge. Cada uma publica no ambiente do GitHub de mesmo papel, `homologacao` e `producao`, e os dois apontam para o mesmo ambiente na AWS, criado e destruído a cada sessão de uso (ADR-037).
 
 ### O fluxo de deploy
 
 | Ordem | Job | O que faz | Quando |
 |---|---|---|---|
-| 1 | Build e testes | build da aplicação; testes unitários e de integração, com Testcontainers; o percentual de cobertura de linhas e de instruções do projeto inteiro, no log e no resumo da execução; `terraform init`, `fmt -check` e `validate` de `infra/`, sem credencial | sempre |
-| 2 | Build da imagem Docker | constrói a imagem e a publica no GitHub Container Registry com duas tags, o SHA do commit e `main` | na `main`, fora de pull request |
-| 3 | Deploy no cluster Kubernetes | os passos abaixo | na `main`, fora de pull request |
+| 1 | Build e testes | build da aplicação; testes unitários e de integração, com Testcontainers; o percentual de cobertura de linhas e de instruções do projeto inteiro, no log e no resumo da execução | sempre |
+| 2 | Build da imagem Docker | constrói a imagem e a publica no GitHub Container Registry com duas tags, o SHA do commit e o nome da branch | na `homologacao` e na `main`, fora de pull request |
+| 3 | Deploy no cluster Kubernetes | os passos abaixo, no ambiente do GitHub da branch | na `homologacao` e na `main`, fora de pull request |
 
 Os passos do deploy, com o nome que aparece no log:
 
 1. **Credencial da AWS:** assume a role da pipeline por OIDC, com uma credencial que vale só durante o job.
 2. **kubectl na versão do cluster:** baixa o `kubectl` 1.35.9 e confere a soma dele contra a fixada no workflow.
-3. **Conferência do cluster:** pergunta à AWS se o cluster existe. **Se não existe, escreve "Cluster oficina não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job e confere os nós e o banco provisionado. Qualquer outra situação falha o job.
-4. **Aplicação dos manifestos:** troca a tag `main` pela do commit numa cópia dos manifestos e confere a troca antes de qualquer comando no cluster; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista; executar de novo o mesmo commit não cria revisão, porque o Deployment não muda.
-5. **Deploy do banco de dados:** confere o banco que o Terraform provisionou, mostra no log o que o Flyway fez no boot da aplicação, a migration aplicada ou o aviso de que o schema já está em dia, e espera a carga de demonstração. Vem depois da aplicação dos manifestos porque o schema nasce no boot da aplicação e a carga espera por ele.
-6. **Conferência da aplicação:** abre um `port-forward` no próprio job e chama a sonda de prontidão.
+3. **Conferência do cluster:** lê o nome do cluster do parâmetro `/oficina/cluster/nome` e pergunta à AWS se ele existe. **Se o parâmetro ou o cluster não existem, escreve "Cluster não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job, confere os nós e lê o endereço do banco do parâmetro dele; **sem o banco, escreve "Banco de dados não encontrado: publicação pulada" e termina verde**. Qualquer outra situação, inclusive um erro de permissão ao ler o parâmetro, falha o job.
+4. **Segredos do banco e da aplicação:** lê do SSM o nome do banco e os ARNs, e do Secrets Manager as três senhas, mascara as três no log, e cria ou atualiza os Secrets `banco` e `oficina-app` no namespace.
+5. **Aplicação dos manifestos:** numa cópia dos manifestos, troca a tag `main` pela do commit e a marca `ENDERECO_DO_BANCO` pelo endereço do RDS, e confere as trocas antes de qualquer comando no cluster: a imagem, o endereço em cada um dos dois arquivos e nenhuma marca sobrando; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista.
+6. **Deploy do banco de dados:** mostra no log o que o Flyway fez no RDS no boot da aplicação, as migrations aplicadas ou o aviso de que o schema já está em dia, e espera a carga de demonstração. Vem depois da aplicação dos manifestos porque o schema nasce no boot da aplicação e a carga espera por ele.
+7. **Conferência da aplicação:** abre um `port-forward` no próprio job e chama a sonda de prontidão.
 
-**Quem provisiona o banco.** O Terraform provisiona o banco junto com o cluster, e a pipeline roda esse `apply` pelo botão do "Infraestrutura"; na publicação, o deploy do banco de dados é o passo que confirma o banco, o schema e a carga (ADR-029). O `apply` é por botão, e não a cada push, porque o cluster é destruído ao fim de cada uso, e recriá-lo a cada commit o deixaria cobrando sem ninguém olhar.
+**Quem provisiona o banco.** O Terraform do [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco) provisiona o banco; esta pipeline é dona do schema e dos dados, e o passo "Deploy do banco de dados" é o que confirma o banco, o schema e a carga (ADR-031, ADR-032).
 
 ### O ambiente inteiro pela pipeline
 
-1. **Actions, "Infraestrutura", Run workflow, `apply`.** Cerca de 13 minutos; ao fim, as saídas aparecem no resumo da execução.
-2. **Actions, "CI/CD", Run workflow.** Publica a aplicação no cluster recém-criado, com o banco e a carga.
-3. **Ao fim do uso, Actions, "Infraestrutura", Run workflow, `destroy`.** Cerca de 12 minutos, e a conferência de que nada ficou cobrando está em [`infra/README.md`](infra/README.md#como-destruir).
+1. **No `oficina-mecanica-infra-kubernetes`, Actions, "Infraestrutura", Run workflow, `apply`.** O tempo de cada `apply` está no README do repositório.
+2. **No `oficina-mecanica-infra-banco`, o mesmo botão, `apply`,** quando o primeiro terminar.
+3. **Aqui, Actions, "CI/CD", Run workflow.** Publica a aplicação no cluster, com o schema no RDS e a carga.
+4. **Ao fim do uso, o botão `destroy`, na ordem inversa:** primeiro o banco, depois o cluster. A conferência de que nada ficou cobrando está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#como-destruir).
 
-**Nunca dispare o "CI/CD" com o "Infraestrutura" rodando.** Cada workflow tem a sua fila, e uma não espera a outra: uma publicação no meio de um `apply` ou de um `destroy` encontra o cluster pela metade.
+**Nunca dispare o "CI/CD" com um "Infraestrutura" rodando.** Cada workflow tem a sua fila, e as filas de repositórios diferentes não se enxergam: uma publicação no meio de um `apply` ou de um `destroy` encontra o ambiente pela metade.
 
 ### Identidade da pipeline na AWS
 
-A pipeline não guarda chave de acesso. A cada execução, o GitHub emite um token assinado, e a AWS o troca por uma credencial temporária da role `oficina-github-actions`, que a política de confiança só entrega a quem chega pela branch `main` deste repositório. Um pull request não alcança a role: o assunto do token dele não é a `main`, o deploy não roda em pull request, e o GitHub não entrega token a pull request vindo de fork. A role tem permissão de administrador, porque o Terraform cria rede, IAM, cluster e instâncias; o controle está em quem pode assumi-la (ADR-029). Como criar o provedor de identidade e a role está na seção "Provisionamento com Terraform".
+A pipeline não guarda chave de acesso. A cada execução, o GitHub emite um token assinado, e a AWS o troca por uma credencial temporária da role `oficina-github-actions`, a mesma dos quatro repositórios. A política de confiança da role só a entrega a um job que declara o ambiente `homologacao` ou `producao` de um dos quatro repositórios, e cada ambiente só aceita a própria branch. Um pull request não alcança a role: o job de build não declara ambiente nem pede o token, o deploy não roda em pull request, e o GitHub não entrega token a pull request vindo de fork. A role tem permissão de administrador, porque os repositórios de infraestrutura criam rede, IAM, cluster e banco; o controle está em quem pode assumi-la (ADR-032). Como criar o provedor de identidade e a role está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply).
 
-Os workflows leem quatro segredos do repositório, em **Settings, Secrets and variables, Actions**: `AWS_ROLE_ARN`, o ARN da role; `TF_STATE_BUCKET`, o nome do bucket do estado; e `TF_VAR_arn_do_administrador` e `TF_VAR_arn_da_pipeline`, os dois ARNs que o Terraform recebe como administradores do cluster.
+O workflow lê um segredo do repositório, em **Settings, Secrets and variables, Actions**: `AWS_ROLE_ARN`, o ARN da role.
 
 ### A imagem no registro
 
-A imagem fica em `ghcr.io/paulo-juchimiuk/oficina-mecanica-api`, publicada com o token que o próprio job recebe, sem conta nem segredo a mais. O pacote é público: os nós do cluster a puxam sem credencial, e quem aplica os manifestos à mão recebe a do último push na `main`.
+A imagem fica em `ghcr.io/paulo-juchimiuk/oficina-mecanica-api`, publicada com o token que o próprio job recebe, sem conta nem segredo a mais. O pacote é público: os nós do cluster a puxam sem credencial, e quem aplica os manifestos à mão recebe a do último merge na `main`.
+
+**Deploy ativo:** o ambiente é efêmero, criado e destruído a cada sessão de uso, então não há endereço permanente a apontar. A evidência de cada publicação é a execução dela na aba **Actions** deste repositório, com a tag do commit publicada no log.
 
 ## Testes
 
@@ -407,7 +378,9 @@ Somam-se a isso o `TIMESTAMP` de cada Transição de status, que é o dado de on
 
 Um banco de documentos foi descartado pelo mesmo motivo: ele resolveria bem a leitura de uma OS inteira, e pioraria exatamente o que aqui é o núcleo, que é consistência entre agregados sob concorrência.
 
-O raciocínio completo, com a alternativa recusada e a política de versão, está no **ADR-002** e no **ADR-016**.
+Na nuvem, o PostgreSQL é o Amazon RDS for PostgreSQL 18, gerenciado, num repositório de Terraform próprio, o [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco): a mesma major do ambiente local, sem endereço público e em sub-redes privadas (ADR-031). O schema e os dados continuam sendo desta aplicação, pelo Flyway e pela carga de demonstração.
+
+O raciocínio completo, com a alternativa recusada e a política de versão, está no **ADR-002**, no **ADR-016** e no **ADR-031**.
 
 ## Estrutura do projeto
 
@@ -471,6 +444,6 @@ A correspondência entre cada termo do negócio e seu identificador está no glo
 
 ## Decisões de arquitetura
 
-São **29**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha.
+São **34**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. As decisões da Fase 3 nasceram de propostas registradas em [`docs/rfcs/`](docs/rfcs/): o [RFC-001](docs/rfcs/RFC-001-borda-na-aws.md), da borda na AWS, e o [RFC-002](docs/rfcs/RFC-002-banco-de-dados-gerenciado.md), do banco gerenciado, cada um com o ADR que originou.
 
 **Os códigos `ADR-0xx` citados neste README, no contrato da API e nos testes referem-se a esse documento.**

@@ -1,6 +1,6 @@
 # Decisões de arquitetura (ADRs)
 
-São 29 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
+São 34 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
 
 ---
 
@@ -239,6 +239,8 @@ São 29 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento t�
 **Porquê:** o ônus da prova inverte. Usar a versão corrente é o comportamento padrão de quem inicia um projeto; usar uma versão sem manutenção é que exigiria justificativa.
 
 **Reavaliação da Fase 2:** a política mandou reavaliar, e a reavaliação **mantém as três versões**. O Java 25 é o LTS corrente, o Spring Boot 4.1 está dentro da janela de suporte e o PostgreSQL 18 é a major corrente, que é exatamente o que a decisão pede em cada um dos três eixos. **Nenhuma versão sobe nesta fase**, e o gatilho para reabrir isto é CVE crítica com correção disponível, medida pelo perfil de análise de dependências, não impressão.
+
+**Reavaliação da Fase 3:** a reavaliação **mantém as três versões** e estende a política ao que a fase traz. O Java 25 continua o LTS corrente, o Spring Boot 4.1 continua dentro da janela de suporte, e o PostgreSQL 18 continua a major corrente e está disponível no RDS, desde a 18.1, na classe escolhida pelo ADR-031. O banco gerenciado recebe a política pela major: o Terraform pede a 18, o RDS escolhe a versão menor padrão dela ao criar a instância, e a versão em uso sai no fim do `apply`. A função de autenticação segue a mesma política do Java, no runtime `java25` da AWS Lambda. **Nenhuma versão sobe nesta fase**, e o gatilho para reabrir continua sendo CVE crítica com correção disponível.
 
 **Fora desta política:** ferramenta de build, que não é superfície de ataque do produto entregue.
 
@@ -559,6 +561,8 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Consequência aceita:** o ambiente custa cerca de US$ 0,20 por hora de pé; a subida levou 12m40s e a destruição 11m38s na medição; e ele depende de terceiros que o cluster local não tinha, a AWS e o GitHub Actions. Entre as sessões de uso o cluster não existe, e a pipeline trata isso (ADR-029). Reproduzir o Kubernetes exige conta AWS: quem não tem roda a aplicação pelo `docker compose`, o caminho de execução local do README, e vê o cluster no vídeo. O bucket do estado e a identidade da pipeline nascem fora do Terraform, uma vez, porque ele depende dos dois.
 
+**Substituído pelo ADR-031 na Fase 3**, que leva o banco para o RDS e o cluster para um repositório próprio. Este registro fica como histórico da decisão.
+
 ---
 
 ## ADR-029: A pipeline na nuvem: OIDC, provisionamento por botão e publicação sem runner próprio
@@ -632,3 +636,178 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Helm e Kustomize:** o enunciado pede manifestos YAML, e uma camada a mais esconderia o que precisa ficar à vista.
 
 **Consequência aceita:** o bucket do estado e a identidade da pipeline nascem fora do Terraform, uma vez, e estão descritos no README. O ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de destruir o ambiente é um deploy de verdade, com o cluster de pé. A API só é alcançável da máquina de quem roda o `port-forward`, com credencial no cluster. E as duas filas não se enxergam: disparar uma publicação com o "Infraestrutura" rodando é erro de quem dispara, e o README diz isso.
+
+**Substituído pelo ADR-032 na Fase 3**, que estende a pipeline aos quatro repositórios. Este registro fica como histórico da decisão.
+
+---
+
+## ADR-030: Quatro repositórios, e o contrato entre eles no SSM
+
+**Decisão:** a solução vive em **quatro repositórios públicos**, um por responsabilidade, como o enunciado da Fase 3 pede:
+
+| Repositório | Responsabilidade |
+|---|---|
+| [`oficina-mecanica-api`](https://github.com/paulo-juchimiuk/oficina-mecanica-api) | a aplicação, os manifestos que a publicam no Kubernetes, os RFCs e os ADRs. É o repositório das Fases 1 e 2, continuado com o histórico; o estado entregue na Fase 2 fica marcado pela tag `fase-2` |
+| [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes) | a rede, o cluster EKS e o balanceador interno que recebe o tráfego do API Gateway |
+| [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco) | o banco de dados gerenciado e o documento do modelo relacional |
+| [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao) | a função serverless de autenticação por CPF e o API Gateway |
+
+**Um repositório lê o que outro criou por parâmetros do SSM Parameter Store, com o prefixo `/oficina/`.** Quem cria o recurso escreve o parâmetro, com `aws_ssm_parameter`; quem depende dele o lê, com `data "aws_ssm_parameter"` no Terraform ou com `aws ssm get-parameter` na pipeline. Segredo não vai para parâmetro: fica no Secrets Manager, e o parâmetro guarda só o ARN dele. O contrato, nomeado:
+
+| Parâmetro | Escrito por | Lido por |
+|---|---|---|
+| `/oficina/rede/vpc-id`, `/oficina/rede/sub-redes-privadas` | infra-kubernetes | infra-banco, autenticacao |
+| `/oficina/rede/sub-redes` | infra-kubernetes | autenticacao |
+| `/oficina/rede/sg-dos-nos` | infra-kubernetes | infra-banco |
+| `/oficina/cluster/nome` | infra-kubernetes | api |
+| `/oficina/balanceador/listener-arn`, `/oficina/balanceador/sg`, `/oficina/balanceador/target-group-arn` | infra-kubernetes | autenticacao |
+| `/oficina/aplicacao/segredo-jwt-arn` | infra-kubernetes | api |
+| `/oficina/banco/endereco`, `/oficina/banco/nome` | infra-banco | api, autenticacao |
+| `/oficina/banco/porta`, `/oficina/banco/sg` | infra-banco | autenticacao |
+| `/oficina/banco/segredo-mestre-arn` | infra-banco | api |
+| `/oficina/banco/segredo-autenticacao-arn` | infra-banco | api, autenticacao |
+| `/oficina/autenticacao/segredo-jwt-arn`, `/oficina/gateway/url` | autenticacao | api |
+
+**A documentação mora com o que ela descreve.** Cada README descreve o próprio repositório, com o próprio desenho; o documento do modelo relacional mora no repositório do banco; os RFCs e os ADRs moram neste repositório, cujo README indexa os outros três.
+
+**Fundamento de negócio:** cada parte tem um ciclo de vida e um custo próprios. O cluster e o banco cobram por hora e são criados e destruídos em momentos diferentes; uma mudança na função de autenticação não deveria reconstruir o cluster, e uma mudança na aplicação não deveria tocar no banco. Separar por repositório separa também quem muda o quê, e quem lê o repositório do banco encontra só o banco.
+
+**Fundamento técnico:** na aula ao vivo de apresentação do Tech Challenge da Fase 3, a divisão nos quatro repositórios é *"um requisito obrigatório"*, e é *"só separar em repositórios o que eles já fizeram"*, dito da turma: o repositório da aplicação continua, e o `infra/` da Fase 2, menos o banco em contêiner, é a matéria-prima do repositório do cluster. O contrato por SSM resolve a dependência entre repositórios sem que um conheça o estado do outro: o `terraform_remote_state` daria ao repositório que lê acesso ao estado inteiro do que escreve, e o estado guarda em texto puro os valores gerados, como as senhas do `random_password`; o parâmetro expõe só o valor nomeado. E a pipeline da aplicação, que não roda Terraform, lê o mesmo contrato com o `aws` CLI. Os parâmetros são do tipo `String` padrão, sem custo.
+
+**Porquê:** quatro repositórios com dependência explícita e nomeada, em vez de quatro repositórios que precisam ser lidos juntos para se entender.
+
+**Alternativas recusadas:**
+
+- **Repositório novo para a aplicação:** perderia o histórico das duas fases e a continuidade que a live pede.
+- **Um quinto repositório só de documentação:** a live aceita a documentação numa pasta do repositório, e um quinto repositório separaria a decisão do código que ela explica.
+- **`terraform_remote_state`:** acopla o repositório que lê ao layout do estado do outro e lhe dá acesso aos segredos que o estado guarda.
+- **Valores copiados à mão em variáveis:** mudam a cada subida, porque o ambiente é recriado, e ficariam errados na primeira.
+
+**Consequência aceita:** a ordem de subida passa a ser obrigatória (ADR-032), porque o `plan` de quem lê falha se o parâmetro ainda não existe. O nome do parâmetro é o contrato: renomear um é mudança em dois repositórios.
+
+---
+
+## ADR-031: Cluster EKS e banco gerenciado RDS, em dois repositórios de Terraform
+
+**Decisão:** a infraestrutura na AWS fica em dois repositórios de Terraform, cada um com o próprio estado no mesmo bucket S3, com a trava do próprio backend.
+
+**O cluster, em `oficina-mecanica-infra-kubernetes`, continua o do ADR-028**, que este ADR substitui: região `us-east-1`; VPC com duas sub-redes públicas em duas zonas, sem a de ID `use1-az3`, com internet gateway e sem NAT; EKS 1.35 em suporte padrão, com acesso por access entry para o administrador e para a role da pipeline; dois nós `t3.medium` em número fixo; o `metrics-server` como complemento do cluster; e o namespace `oficina`. **Saem dele** o banco, a StorageClass, o driver de volumes EBS e o complemento de Pod Identity, que só existiam pelo volume do banco. **Entram** duas sub-redes privadas, sem rota para fora da VPC, onde o banco fica; o balanceador interno do ADR-036; o segredo de assinatura do JWT de funcionário, gerado na nuvem; e os parâmetros do contrato do ADR-030.
+
+**O banco, em `oficina-mecanica-infra-banco`, é um Amazon RDS for PostgreSQL 18**, classe `db.t4g.micro`, 20 GiB em `gp3`, em uma zona, nas duas sub-redes privadas da VPC do cluster, sem endereço público. O security group dele aceita a porta 5432 só a partir do security group dos nós, por uma regra própria, e o repositório da autenticação acrescenta outra para a função. A senha do usuário mestre é gerada e guardada pelo próprio RDS no Secrets Manager. O mesmo `apply` gera, no Secrets Manager, a senha do papel `autenticacao`, só de leitura, que a função usa para consultar o cliente; o papel em si é criado pela migration da aplicação, que é a dona do schema. O schema continua sendo da aplicação, pelo Flyway, no boot, e a carga de demonstração continua sendo o Job da publicação.
+
+**Fundamento de negócio:** o banco guarda o cliente, a Ordem de Serviço, o dinheiro do orçamento e o saldo do estoque. Operar banco, com cópia de segurança, atualização de versão e troca para outra zona quando uma cai, não é o negócio da oficina; num serviço gerenciado, cada uma dessas coisas é uma opção de configuração, e não um sistema a mais para manter. E o banco sai de dentro dos nós de computação, que passam a só rodar a aplicação.
+
+**Fundamento técnico:**
+
+- **O PostgreSQL continua**, pelo ADR-002, e a versão é a 18, que o RDS oferece desde a 18.1, na classe escolhida e em `gp3`. Pelo ADR-016, a major corrente.
+- **`db.t4g.micro`, em uma zona.** É a menor classe que roda o PostgreSQL 18, com 2 vCPUs e 1 GiB, suficiente para a carga de demonstração e para as consultas de uma oficina de médio porte. A réplica de espera em outra zona é a variável `multi_az` do Terraform: desligada aqui, porque o ambiente é criado e destruído a cada uso e a réplica dobraria o custo por hora e o tempo de subida, e ligada por uma linha num ambiente que fica de pé.
+- **Sub-redes privadas, sem NAT.** O banco não precisa sair da VPC: recebe conexões e não inicia nenhuma. Por isso as sub-redes dele não têm rota para fora, e o motivo de a Fase 2 recusar sub-rede privada, o custo do NAT, não se aplica. Sem endereço público e sem rota, o banco só é alcançável de dentro da VPC, e dentro dela só pelo security group dos nós e pelo da função.
+- **A senha mestre nunca passa pelo Terraform.** Com `manage_master_user_password`, o RDS gera a senha e a guarda no Secrets Manager, e o estado do Terraform guarda só o ARN do segredo. A pipeline da aplicação lê a senha de lá na hora da publicação (ADR-032).
+- **A conexão é cifrada.** O RDS exige TLS por padrão a partir do PostgreSQL 15, pelo parâmetro `rds.force_ssl`, e o driver JDBC e o `psql` negociam TLS sozinhos quando o servidor o exige.
+- **O ambiente é descartável, e a configuração diz isso:** sem cópia de segurança automática, sem snapshot final, sem proteção contra exclusão e com as mudanças aplicadas na hora. Os dois segredos gerados pelo Terraform têm janela de recuperação zero, porque o nome deles é fixo, e um segredo apagado com a janela padrão fica 30 dias agendado para exclusão, bloqueando o nome no `apply` seguinte.
+- **Autenticação do banco por IAM fica fora:** ela exige de 300 a 1000 MiB de memória a mais na instância, segundo a documentação do RDS, e a classe escolhida tem 1 GiB.
+
+**Porquê:** a mesma stack de cluster da Fase 2, que funcionou e foi avaliada, sem o banco dentro dele; e um banco gerenciado no menor tamanho que serve, isolado na rede, com os controles de produção a uma variável de distância.
+
+**Alternativas recusadas:**
+
+- **Banco no cluster**, a decisão do ADR-028: o enunciado da Fase 3 pede banco gerenciado.
+- **Multi-AZ ligado e réplica de leitura:** nenhum requisito da fase os pede, e o ambiente não fica de pé; o Multi-AZ fica como variável.
+- **`db.t3.micro`:** a mesma memória, processador x86 e preço maior por hora.
+- **PostgreSQL 17:** o ADR-016 pede a major corrente, e a 18 está disponível no RDS.
+- **Sub-redes públicas para o banco:** sem endereço público ele já não seria alcançável de fora, mas a rota para a internet continuaria existindo sem servir a nada; a sub-rede privada sem NAT custa o mesmo e tira a rota.
+- **Um repositório só para cluster e banco:** o enunciado pede os dois separados, e eles mudam por motivos diferentes.
+
+**Consequência aceita:** o banco cobra cerca de US$ 0,02 por hora de pé e é destruído com o resto do ambiente, com os dados dele: nada sobrevive entre uma sessão e outra, e a primeira publicação da aplicação depois da subida o repovoa com a carga de demonstração. A subida e a descida do banco somam minutos ao ciclo do ambiente, medidos no README do repositório do banco. O banco só é alcançável de dentro da VPC, então quem quer consultá-lo à mão o faz por um Pod no cluster, como o README do banco mostra.
+
+---
+
+## ADR-032: A pipeline nos quatro repositórios: OIDC por ambiente, botões e publicação automática
+
+**Decisão:** cada um dos quatro repositórios tem a própria pipeline no GitHub Actions, em runner hospedado pelo GitHub, e todas entram na AWS **por OIDC**, assumindo a mesma role `oficina-github-actions`. Este ADR substitui o ADR-029, e o que dele continua valendo está reafirmado abaixo.
+
+**Nos dois repositórios de infraestrutura**, dois workflows:
+
+- **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
+- **"Infraestrutura"** (`infra.yml`): só pelo botão, com a escolha entre `apply` e `destroy`, sobre o mesmo estado que o terminal usa.
+
+**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, ou sem o banco, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
+
+**O ambiente sobe numa ordem, e desce na inversa.** Sobe o cluster, pelo botão do repositório dele; depois o banco, pelo botão do dele; depois a autenticação e o API Gateway; e por último a aplicação, pelo botão ou por um merge. Desce a autenticação, depois o banco, depois o cluster. A ordem é a das dependências do contrato do ADR-030: quem lê um parâmetro sobe depois de quem o escreve.
+
+**Fundamento de negócio:** cada mudança, em qualquer das quatro partes, chega ao ambiente pelo mesmo caminho, conferida antes. E o ambiente custa por hora, então ele só existe quando alguém o usa: criar e destruir é ação explícita de quem paga, e a pipeline sabe se comportar quando ele não existe.
+
+**Fundamento técnico:**
+
+- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, e o parâmetro do endereço do banco. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
+- **A publicação da aplicação monta os Secrets na hora.** O passo "Segredos do banco e da aplicação" lê do SSM os ARNs, do Secrets Manager a senha mestre do banco, a senha do papel `autenticacao` e o segredo do JWT de funcionário, mascara os três no log e cria os Secrets `banco` e `oficina-app` no namespace. O endereço do banco entra no ConfigMap e no Job da carga numa cópia dos manifestos, como a imagem do commit já entrava. Nenhum segredo fica versionado nos manifestos, e nenhum valor muda de nome entre uma subida e outra.
+- **O passo "Deploy do banco de dados" mostra o Flyway aplicando as migrations no RDS** e espera a carga de demonstração. O banco é provisionado pelo Terraform, no repositório do banco; a pipeline da aplicação é dona do schema e dos dados.
+- **A política de confiança da role aceita oito assuntos**, um por repositório e por ambiente, no formato que o GitHub emite para os repositórios criados depois de 15/07/2026, com os IDs do dono e do repositório: `repo:<dono>@<id>/<repositório>@<id>:environment:<ambiente>`. Todo job que assume a role declara o ambiente da branch, e o ambiente só aceita a própria branch (ADR-037), então a cadeia é branch, ambiente, role. Um pull request não alcança a role por três caminhos independentes: o job de conferência não declara ambiente nem pede o token, o GitHub não entrega o token a pull request vindo de fork, e o ambiente recusa uma branch que não é a dele.
+- **`AdministratorAccess`, como no ADR-029.** Os quatro repositórios criam rede, IAM, cluster, banco, função e gateway; uma política sob medida teria centenas de linhas e quebraria a cada recurso novo. O que restringe a role é quem pode assumi-la. Uma role por repositório repetiria a mesma política quatro vezes, com o mesmo alcance.
+- **Publicação e provisionamento têm cada um a sua fila** (`concurrency`): dois deploys da aplicação não rodam juntos, nem dois `apply` no mesmo repositório.
+
+**O que continua do ADR-029, reafirmado:** os manifestos em `/k8s`, aplicados com `kubectl`, com o Deployment sem `replicas`, pedido e limite de CPU e memória, as três sondas, a atualização gradual sem perder capacidade e a pausa de 10 segundos antes de desligar cada réplica; o HPA de 1 a 4 réplicas, só pela CPU, com alvo de 70%, e a conta que exclui a memória; a imagem com a tag do commit trocada numa cópia dos manifestos; o `kubectl` do job na versão do cluster, conferido por soma; o GitHub Container Registry com o token do job; e nenhum runner próprio. **O que muda nos manifestos:** o Service passa a `NodePort` fixo (ADR-036), e o Secret da aplicação sai do repositório, porque passa a ser criado pela publicação.
+
+**Porquê:** quatro pipelines com o mesmo desenho, em que cada push conferido chega ao ambiente quando ele está de pé e termina verde quando não está, e em que criar e destruir continua sendo um botão.
+
+**Alternativas recusadas:**
+
+- **`apply` a cada push, com ou sem ambiente:** cada merge recriaria e deixaria de pé um cluster que cobra por hora.
+- **Um workflow que orquestra os quatro repositórios:** exigiria um token com escrita entre repositórios, guardado em segredo, para disparar um a partir do outro; os botões na ordem fazem o mesmo sem credencial a mais.
+- **Quatro roles, uma por repositório:** o mesmo alcance, com a configuração quatro vezes.
+- **Secrets do Kubernetes criados pelo Terraform do cluster:** o Terraform do cluster não lê o banco, que sobe depois dele, e a senha mestre passaria pelo estado.
+
+**Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e o README da aplicação diz isso. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de derrubar o ambiente é um deploy de verdade.
+
+---
+
+## ADR-036: A borda na AWS: API Gateway HTTP API, VPC Link e balanceador interno
+
+**Decisão:** a entrada da solução na nuvem é um **Amazon API Gateway do tipo HTTP API**. Ele encaminha as rotas da aplicação, por um **VPC Link**, a um **Application Load Balancer interno**, que encaminha para a porta `30080` dos nós do EKS, por um target group do tipo `instance`; nessa porta responde o Service `oficina-app`, do tipo `NodePort` fixo. O gateway acrescenta a cada requisição o cabeçalho `X-Request-Id`, com o id que ele mesmo atribui à requisição. O balanceador, o target group, o listener e a regra que abre a porta `30080` nos nós só para o balanceador nascem no Terraform do cluster; o gateway, o VPC Link e as rotas nascem no Terraform da autenticação, que lê o listener e o security group do balanceador pelo contrato do ADR-030. O acesso de quem opera o cluster continua por `kubectl port-forward`.
+
+**Fundamento de negócio:** na Fase 3 o cliente da oficina se autentica pelo CPF para acompanhar e aprovar o orçamento, e isso pede uma porta de entrada única, que controla quem passa antes de a requisição chegar à aplicação. Atrás dessa porta, nada da aplicação fica exposto.
+
+**Fundamento técnico:**
+
+- **É a arquitetura da Aula 4 de Desenvolvimento Serverless**, de conexão com outros serviços: um HTTP API com integração privada por VPC Link até um balanceador interno, com o EKS no lugar do ECS da aula.
+- **HTTP API, e não REST API.** O HTTP API custa US$ 1,00 por milhão de chamadas, contra US$ 3,50 do REST API, e oferece o que a solução usa: integração privada com ALB, autorizador por função e log de acesso. O que só o REST API tem, como plano de uso, chave de API e cache, nenhum requisito pede.
+- **Balanceador interno e target group `instance` na `NodePort`.** O ALB não tem endereço público, e o único caminho até ele é o VPC Link. O target group aponta para os nós pelo Auto Scaling Group do node group, e confere a saúde pela sonda de prontidão da aplicação, `/actuator/health/readiness`, que é pública. Com a política de tráfego padrão do Service, qualquer nó responde na porta e encaminha a uma réplica pronta.
+- **A porta `30080` só aceita o balanceador.** A regra de entrada no security group dos nós referencia o security group do balanceador, e nenhuma outra origem; os nós continuam sem porta aberta para a internet, que foi o motivo de o ADR-029 recusar o `NodePort`.
+- **Tudo no Terraform, nada criado por controlador dentro do cluster.** O balanceador criado pelo controlador da AWS a partir de um Service `LoadBalancer` ou de um Ingress fica fora do estado do Terraform, sobrevive ao `destroy` e impede a VPC de ser apagada, que é o resto mais comum depois da destruição (ADR-028).
+
+**Porquê:** uma porta de entrada gerenciada, que a autenticação do cliente usa, na frente de uma aplicação que continua sem nenhuma porta pública.
+
+**Alternativas recusadas:**
+
+- **REST API:** 3,5 vezes o preço por chamada, por recursos que nenhum requisito pede.
+- **Kong ou outro gateway dentro do cluster:** um segundo sistema a instalar e operar dentro dos dois nós, para o papel que o serviço gerenciado cumpre.
+- **Network Load Balancer:** a aula usa o ALB, e o ALB confere a saúde pela sonda HTTP da aplicação.
+- **Service `LoadBalancer` ou Ingress com o controlador da AWS:** o balanceador nasceria fora do Terraform.
+
+**Consequência aceita:** o endereço do gateway muda a cada subida do ambiente, então ele sai no resumo da execução do `apply` da autenticação e no parâmetro `/oficina/gateway/url`, e não fica escrito em lugar nenhum. O balanceador cobra cerca de US$ 0,02 por hora de pé. Quem opera o cluster sem passar pelo gateway continua usando `port-forward`, com a credencial do cluster.
+
+---
+
+## ADR-037: Branches e ambientes: homologação e produção, por pull request
+
+**Decisão:** os quatro repositórios têm duas branches permanentes, **`homologacao` e `main`**, e **toda mudança entra por pull request**: primeiro numa branch de trabalho para a `homologacao`, depois da `homologacao` para a `main`. As duas branches são protegidas pela mesma regra, sem exceção para o administrador: ninguém faz commit direto nelas, o pull request é obrigatório, a conferência da pipeline precisa passar antes do merge, e a aprovação de outra pessoa não é exigida. O merge é por commit de merge, nas duas passagens. Cada repositório tem dois **ambientes do GitHub**: `homologacao`, que só aceita a branch `homologacao`, e `producao`, que só aceita a `main`; todo job que publica declara o ambiente da própria branch. **Os dois ambientes publicam no mesmo ambiente físico na AWS**, um cluster e um banco, criado e destruído a cada sessão de uso.
+
+**Fundamento de negócio:** a mudança é provada no ambiente real antes de chegar à branch que representa produção. O que está na `main` foi publicado e conferido antes, na `homologacao`.
+
+**Fundamento técnico:**
+
+- **É o que o enunciado pede:** a `main` protegida, sem commit direto, o pull request obrigatório para o merge, e o deploy automático das branches de homologação e de produção. O deploy automático das duas é o do ADR-032: o merge em qualquer uma delas publica, com o ambiente de pé.
+- **Um ambiente físico só.** Na aula ao vivo de apresentação do Tech Challenge, o professor diz que pedia *"pelo menos dois ambientes"*, *"mas você pode fazer um ambiente só"*. Dois ambientes completos dobrariam o que sobe e desce a cada sessão, e o custo por hora. Os dois ambientes do GitHub separam o que importa sem dobrar a nuvem: a branch que publicou, a trilha de cada publicação na aba de ambientes do repositório e o assunto do token OIDC, que a política de confiança da role confere (ADR-032).
+- **Sem aprovação obrigatória.** Os repositórios têm um desenvolvedor só, e o GitHub não deixa o autor aprovar o próprio pull request; exigir aprovação travaria todo merge. O que impede a mudança sem conferência é a conferência da pipeline como condição do merge.
+- **Sem exceção para o administrador.** Sem a opção que proíbe passar por cima da regra, ela não valeria para o dono do repositório, que é quem faz todos os merges.
+- **Commit de merge, e não squash.** O squash apagaria os commits de cada parte da mudança, e a segunda passagem, da `homologacao` para a `main`, entraria em conflito com a primeira.
+
+**Porquê:** a letra do enunciado, com a nuvem que a live aceita: duas branches de deploy automático e um ambiente que só existe enquanto é usado.
+
+**Alternativas recusadas:**
+
+- **Dois clusters e dois bancos:** o dobro do custo e do tempo de subida, para um ambiente que não fica de pé.
+- **Um namespace de homologação no mesmo cluster, com o mesmo banco:** o Flyway das duas aplicações disputaria um schema só.
+- **Squash:** pelo motivo acima.
+
+**Consequência aceita:** a `homologacao` e a `main` publicam a mesma infraestrutura, então a segunda publicação de uma mudança, a da `main`, encontra o ambiente já atualizado pela primeira, e o `apply` dela não muda nada. A conferência como condição de merge só pode ser marcada depois de rodar uma vez, porque o GitHub só oferece uma conferência que já rodou no repositório.

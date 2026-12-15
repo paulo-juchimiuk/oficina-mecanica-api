@@ -4,10 +4,11 @@ metadata:
   name: oficina-app
   namespace: oficina
 spec:
-  type: ClusterIP
+  type: NodePort
   selector:
     app: oficina-app
   ports:
     - name: http
       port: 8080
       targetPort: http
+      nodePort: 30080

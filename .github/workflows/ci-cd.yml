@@ -2,9 +2,9 @@ name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [main, homologacao]
   pull_request:
-    branches: [main]
+    branches: [main, homologacao]
   workflow_dispatch:
 
 permissions:
@@ -54,22 +54,10 @@ jobs:
             }' target/site/jacoco/jacoco.csv)
           echo "Cobertura dos testes: $COBERTURA" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Terraform
-        uses: hashicorp/setup-terraform@v4.0.1
-        with:
-          terraform_version: 1.16.1
-          terraform_wrapper: false
-
-      - name: Conferência do Terraform
-        run: |
-          terraform -chdir=infra init -backend=false -input=false
-          terraform -chdir=infra fmt -check
-          terraform -chdir=infra validate
-
   imagem:
     name: Build da imagem Docker
     needs: build-e-testes
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homologacao')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -98,7 +86,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGEM }}:${{ github.sha }}
-            ${{ env.IMAGEM }}:main
+            ${{ env.IMAGEM }}:${{ github.ref_name }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -106,14 +94,14 @@ jobs:
   deploy:
     name: Deploy no cluster Kubernetes
     needs: imagem
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homologacao')
     runs-on: ubuntu-24.04
+    environment: ${{ github.ref_name == 'main' && 'producao' || 'homologacao' }}
     concurrency: deploy
     permissions:
       contents: read
       id-token: write
     env:
-      CLUSTER: oficina
       NAMESPACE: oficina
       REGIAO: us-east-1
       KUBECTL_VERSAO: v1.35.9
@@ -141,19 +129,28 @@ jobs:
       - name: Conferência do cluster
         id: cluster
         run: |
+          ler() {
+            aws ssm get-parameter --name "$1" --region "$REGIAO" --query Parameter.Value --output text 2> "$RUNNER_TEMP/erro"
+          }
+          pular() {
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+            echo "$1 não encontrado: publicação pulada" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          falhar() {
+            cat "$RUNNER_TEMP/erro"
+            exit 1
+          }
+          if ! CLUSTER=$(ler /oficina/cluster/nome); then
+            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Cluster"; fi
+            falhar
+          fi
           set +e
           STATUS=$(aws eks describe-cluster --name "$CLUSTER" --region "$REGIAO" --query cluster.status --output text 2> "$RUNNER_TEMP/erro")
           CODIGO=$?
           set -e
-          if [ "$CODIGO" -ne 0 ] && grep -q ResourceNotFoundException "$RUNNER_TEMP/erro"; then
-            echo "existe=false" >> "$GITHUB_OUTPUT"
-            echo "Cluster $CLUSTER não encontrado: publicação pulada" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ "$CODIGO" -ne 0 ]; then
-            cat "$RUNNER_TEMP/erro"
-            exit 1
-          fi
+          if [ "$CODIGO" -ne 0 ] && grep -q ResourceNotFoundException "$RUNNER_TEMP/erro"; then pular "Cluster $CLUSTER"; fi
+          if [ "$CODIGO" -ne 0 ]; then falhar; fi
           if [ "$STATUS" != ACTIVE ]; then
             echo "Cluster $CLUSTER em $STATUS: publicação recusada" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -161,8 +158,37 @@ jobs:
           aws eks update-kubeconfig --name "$CLUSTER" --region "$REGIAO" --kubeconfig "$RUNNER_TEMP/kubeconfig"
           echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
           KUBECONFIG="$RUNNER_TEMP/kubeconfig" kubectl get nodes
-          KUBECONFIG="$RUNNER_TEMP/kubeconfig" kubectl -n "$NAMESPACE" get deployment banco
+          if ! ENDERECO=$(ler /oficina/banco/endereco); then
+            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Banco de dados"; fi
+            falhar
+          fi
+          echo "ENDERECO_DO_BANCO=$ENDERECO" >> "$GITHUB_ENV"
           echo "existe=true" >> "$GITHUB_OUTPUT"
+
+      - name: Segredos do banco e da aplicação
+        if: steps.cluster.outputs.existe == 'true'
+        run: |
+          parametro() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
+          segredo() { aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text; }
+          NOME=$(parametro /oficina/banco/nome)
+          ARN_MESTRE=$(parametro /oficina/banco/segredo-mestre-arn)
+          ARN_AUTENTICACAO=$(parametro /oficina/banco/segredo-autenticacao-arn)
+          ARN_JWT=$(parametro /oficina/aplicacao/segredo-jwt-arn)
+          MESTRE=$(segredo "$ARN_MESTRE")
+          USUARIO=$(jq -r .username <<< "$MESTRE")
+          SENHA=$(jq -r .password <<< "$MESTRE")
+          AUTENTICACAO=$(segredo "$ARN_AUTENTICACAO")
+          JWT=$(segredo "$ARN_JWT")
+          for valor in "$SENHA" "$AUTENTICACAO" "$JWT"; do echo "::add-mask::$valor"; done
+          kubectl -n "$NAMESPACE" create secret generic banco \
+            --from-literal=POSTGRES_DB="$NOME" \
+            --from-literal=POSTGRES_USER="$USUARIO" \
+            --from-literal=POSTGRES_PASSWORD="$SENHA" \
+            --from-literal=SENHA_AUTENTICACAO="$AUTENTICACAO" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic oficina-app \
+            --from-literal=JWT_SEGREDO="$JWT" \
+            --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Aplicação dos manifestos
         if: steps.cluster.outputs.existe == 'true'
@@ -170,6 +196,11 @@ jobs:
           cp -r k8s "$RUNNER_TEMP/k8s"
           sed -i "s|$IMAGEM:main|$IMAGEM:$GITHUB_SHA|" "$RUNNER_TEMP/k8s/oficina-app-deployment.yaml"
           grep -F "image: $IMAGEM:$GITHUB_SHA" "$RUNNER_TEMP/k8s/oficina-app-deployment.yaml"
+          test -n "$ENDERECO_DO_BANCO"
+          sed -i "s|ENDERECO_DO_BANCO|$ENDERECO_DO_BANCO|" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml" "$RUNNER_TEMP/k8s/seed-job.yaml"
+          grep -F "$ENDERECO_DO_BANCO" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml"
+          grep -F "$ENDERECO_DO_BANCO" "$RUNNER_TEMP/k8s/seed-job.yaml"
+          if grep -rl ENDERECO_DO_BANCO "$RUNNER_TEMP/k8s"; then exit 1; fi
           kubectl -n "$NAMESPACE" delete job seed --ignore-not-found
           kubectl -n "$NAMESPACE" create configmap seed --from-file=seed/ --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f "$RUNNER_TEMP/k8s/"
@@ -178,7 +209,6 @@ jobs:
       - name: Deploy do banco de dados
         if: steps.cluster.outputs.existe == 'true'
         run: |
-          kubectl -n "$NAMESPACE" rollout status deployment/banco --timeout=120s
           kubectl -n "$NAMESPACE" logs deployment/oficina-app | grep -E 'Successfully applied|is up to date'
           kubectl -n "$NAMESPACE" wait --for=condition=complete job/seed --timeout=300s
           kubectl -n "$NAMESPACE" logs job/seed
