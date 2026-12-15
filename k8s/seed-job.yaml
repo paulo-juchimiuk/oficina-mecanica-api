@@ -13,7 +13,7 @@ spec:
           command: ["sh", "/seed/carrega.sh"]
           env:
             - name: PGHOST
-              value: banco
+              value: ENDERECO_DO_BANCO
             - name: PGUSER
               valueFrom:
                 secretKeyRef:

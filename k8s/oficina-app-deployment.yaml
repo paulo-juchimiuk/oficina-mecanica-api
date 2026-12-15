@@ -36,6 +36,11 @@ spec:
             - secretRef:
                 name: oficina-app
           env:
+            - name: SENHA_AUTENTICACAO
+              valueFrom:
+                secretKeyRef:
+                  name: banco
+                  key: SENHA_AUTENTICACAO
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:

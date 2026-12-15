@@ -4,7 +4,7 @@ metadata:
   name: oficina-app
   namespace: oficina
 data:
-  SPRING_DATASOURCE_URL: jdbc:postgresql://banco:5432/oficina
+  SPRING_DATASOURCE_URL: jdbc:postgresql://ENDERECO_DO_BANCO:5432/oficina
   SPRING_MAIL_HOST: email
   TZ: UTC
   SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
