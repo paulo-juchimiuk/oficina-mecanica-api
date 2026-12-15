@@ -53,6 +53,23 @@ O enunciado da fase nomeia os status em português corrente, e a API responde id
 
 A **listagem sem filtro** devolve a fila de atendimento nesta ordem de prioridade: `EM_EXECUCAO`, `AGUARDANDO_APROVACAO`, `EM_DIAGNOSTICO`, `RECEBIDA`, e dentro do mesmo status da mais antiga para a mais nova. As OSs `FINALIZADA`, `ENTREGUE` e `CANCELADA` ficam fora dela. **A exclusão é lógica:** o registro continua respondendo pela consulta por identificador e reaparece quando o filtro `?status=` o pede.
 
+## Tecnologias
+
+| Tecnologia | Versão | Para quê |
+|---|---|---|
+| Java | 25, fixada em [`.sdkmanrc`](.sdkmanrc) (25.0.4) | a linguagem (ADR-001) |
+| Spring Boot | 4.1.0 | REST, validação, JPA, segurança com JWT e e-mail |
+| Maven | 3.9.9 | o build |
+| PostgreSQL | 18: `postgres:18-alpine` no compose, Amazon RDS na nuvem | o banco (ADR-002, ADR-031) |
+| Flyway | o da versão do Spring Boot | o schema, criado no boot |
+| springdoc-openapi | 3.1.0 | o Swagger, gerado do código |
+| JUnit, Testcontainers e ArchUnit | Testcontainers 2.0.5, ArchUnit 1.4.1 | os testes, contra o banco real, e a regra de dependência da arquitetura |
+| JaCoCo | 0.8.15 | a cobertura e o gate de 80% nos domínios |
+| Mailpit | `axllent/mailpit:v1.21` | a caixa de e-mail do ambiente |
+| Docker e Docker Compose | testado com 29.8.2 e v5.5.1 | a imagem da aplicação e a execução local |
+| Kubernetes | 1.35, no Amazon EKS | a publicação, com HPA |
+| GitHub Actions e GitHub Container Registry | runner `ubuntu-24.04` | a pipeline e o registro da imagem |
+
 ## Desenho da arquitetura
 
 O diagrama de componentes segue o C4 Model e continua o C4 de Contexto e de Contêiner da documentação DDD: ele abre o contêiner da API REST.
@@ -167,7 +184,7 @@ O ambiente é provisionado por Terraform em três repositórios, e este publica 
 
 Para derrubar, a ordem inversa: autenticação, banco e cluster. **O que existe uma vez por conta, antes de tudo**, o bucket do estado e a role que as quatro pipelines assumem, está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply), e os comandos de subir, conferir e derrubar cada parte estão no README de cada repositório.
 
-A publicação desta aplicação lê do contrato o endereço do banco e os ARNs de três segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; e o segredo de assinatura do JWT de funcionário, gerado na nuvem. Nenhum dos três está versionado.
+A publicação desta aplicação lê do contrato o nome do cluster, o endereço e o nome do banco, e os ARNs de três segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; e o segredo de assinatura do JWT de funcionário, gerado na nuvem. Nenhum dos três está versionado.
 
 ## Deploy em Kubernetes
 
@@ -213,7 +230,7 @@ kubectl -n oficina rollout status deployment/oficina-app --timeout=300s
 kubectl -n oficina wait --for=condition=complete job/seed --timeout=300s
 ```
 
-O endereço do banco é trocado numa cópia dos manifestos, e não no arquivo versionado, porque ele muda a cada subida do ambiente. O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram 52 segundos do `apply` ao rollout concluído, com o schema criado no RDS.
+O endereço do banco é trocado numa cópia dos manifestos, e não no arquivo versionado, porque ele depende da conta e da região em que o banco é criado. O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram 52 segundos do `apply` ao rollout concluído, com o schema criado no RDS.
 
 **Conferindo.** O `kubectl top` passa a responder até um minuto depois de a aplicação subir, que é o tempo de o `metrics-server` colher as primeiras amostras; antes disso ele devolve `error: Metrics API not available`, e basta repetir o comando.
 
@@ -279,9 +296,9 @@ Os passos do deploy, com o nome que aparece no log:
 
 1. **Credencial da AWS:** assume a role da pipeline por OIDC, com uma credencial que vale só durante o job.
 2. **kubectl na versão do cluster:** baixa o `kubectl` 1.35.9 e confere a soma dele contra a fixada no workflow.
-3. **Conferência do cluster:** pergunta à AWS se o cluster existe. **Se não existe, escreve "Cluster oficina não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job, confere os nós e procura o banco pelo parâmetro do endereço; **sem o banco, escreve "Banco de dados não encontrado: publicação pulada" e termina verde**. Qualquer outra situação falha o job.
-4. **Segredos do banco e da aplicação:** lê do SSM os ARNs e do Secrets Manager as três senhas, mascara as três no log, e cria ou atualiza os Secrets `banco` e `oficina-app` no namespace.
-5. **Aplicação dos manifestos:** numa cópia dos manifestos, troca a tag `main` pela do commit e a marca `ENDERECO_DO_BANCO` pelo endereço do RDS, e confere as duas trocas antes de qualquer comando no cluster; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista.
+3. **Conferência do cluster:** lê o nome do cluster do parâmetro `/oficina/cluster/nome` e pergunta à AWS se ele existe. **Se o parâmetro ou o cluster não existem, escreve "Cluster não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job, confere os nós e lê o endereço do banco do parâmetro dele; **sem o banco, escreve "Banco de dados não encontrado: publicação pulada" e termina verde**. Qualquer outra situação, inclusive um erro de permissão ao ler o parâmetro, falha o job.
+4. **Segredos do banco e da aplicação:** lê do SSM o nome do banco e os ARNs, e do Secrets Manager as três senhas, mascara as três no log, e cria ou atualiza os Secrets `banco` e `oficina-app` no namespace.
+5. **Aplicação dos manifestos:** numa cópia dos manifestos, troca a tag `main` pela do commit e a marca `ENDERECO_DO_BANCO` pelo endereço do RDS, e confere as trocas antes de qualquer comando no cluster: a imagem, o endereço em cada um dos dois arquivos e nenhuma marca sobrando; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista.
 6. **Deploy do banco de dados:** mostra no log o que o Flyway fez no RDS no boot da aplicação, as migrations aplicadas ou o aviso de que o schema já está em dia, e espera a carga de demonstração. Vem depois da aplicação dos manifestos porque o schema nasce no boot da aplicação e a carga espera por ele.
 7. **Conferência da aplicação:** abre um `port-forward` no próprio job e chama a sonda de prontidão.
 
