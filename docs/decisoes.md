@@ -656,19 +656,23 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 | Parâmetro | Escrito por | Lido por |
 |---|---|---|
-| `/oficina/rede/vpc-id`, `/oficina/rede/sub-redes`, `/oficina/rede/sub-redes-privadas`, `/oficina/rede/sg-dos-nos` | infra-kubernetes | infra-banco, autenticacao |
+| `/oficina/rede/vpc-id`, `/oficina/rede/sub-redes-privadas` | infra-kubernetes | infra-banco, autenticacao |
+| `/oficina/rede/sub-redes` | infra-kubernetes | autenticacao |
+| `/oficina/rede/sg-dos-nos` | infra-kubernetes | infra-banco |
 | `/oficina/cluster/nome` | infra-kubernetes | api |
 | `/oficina/balanceador/listener-arn`, `/oficina/balanceador/sg`, `/oficina/balanceador/target-group-arn` | infra-kubernetes | autenticacao |
 | `/oficina/aplicacao/segredo-jwt-arn` | infra-kubernetes | api |
-| `/oficina/banco/endereco`, `/oficina/banco/porta`, `/oficina/banco/nome`, `/oficina/banco/sg` | infra-banco | api, autenticacao |
-| `/oficina/banco/segredo-mestre-arn`, `/oficina/banco/segredo-autenticacao-arn` | infra-banco | api, autenticacao |
+| `/oficina/banco/endereco`, `/oficina/banco/nome` | infra-banco | api, autenticacao |
+| `/oficina/banco/porta`, `/oficina/banco/sg` | infra-banco | autenticacao |
+| `/oficina/banco/segredo-mestre-arn` | infra-banco | api |
+| `/oficina/banco/segredo-autenticacao-arn` | infra-banco | api, autenticacao |
 | `/oficina/autenticacao/segredo-jwt-arn`, `/oficina/gateway/url` | autenticacao | api |
 
 **A documentação mora com o que ela descreve.** Cada README descreve o próprio repositório, com o próprio desenho; o documento do modelo relacional mora no repositório do banco; os RFCs e os ADRs moram neste repositório, cujo README indexa os outros três.
 
 **Fundamento de negócio:** cada parte tem um ciclo de vida e um custo próprios. O cluster e o banco cobram por hora e são criados e destruídos em momentos diferentes; uma mudança na função de autenticação não deveria reconstruir o cluster, e uma mudança na aplicação não deveria tocar no banco. Separar por repositório separa também quem muda o quê, e quem lê o repositório do banco encontra só o banco.
 
-**Fundamento técnico:** na aula ao vivo de apresentação do Tech Challenge da Fase 3, a divisão nos quatro repositórios é *"um requisito obrigatório"*, e é *"só separar em repositórios o que vocês já fizeram"*: o repositório da aplicação continua, e o `infra/` da Fase 2, menos o banco em contêiner, é a matéria-prima do repositório do cluster. O contrato por SSM resolve a dependência entre repositórios sem que um conheça o estado do outro: o `terraform_remote_state` daria ao repositório que lê acesso ao estado inteiro do que escreve, e o estado guarda em texto puro os valores gerados, como as senhas do `random_password`; o parâmetro expõe só o valor nomeado. E a pipeline da aplicação, que não roda Terraform, lê o mesmo contrato com o `aws` CLI. Os parâmetros são do tipo `String` padrão, sem custo.
+**Fundamento técnico:** na aula ao vivo de apresentação do Tech Challenge da Fase 3, a divisão nos quatro repositórios é *"um requisito obrigatório"*, e é *"só separar em repositórios o que eles já fizeram"*, dito da turma: o repositório da aplicação continua, e o `infra/` da Fase 2, menos o banco em contêiner, é a matéria-prima do repositório do cluster. O contrato por SSM resolve a dependência entre repositórios sem que um conheça o estado do outro: o `terraform_remote_state` daria ao repositório que lê acesso ao estado inteiro do que escreve, e o estado guarda em texto puro os valores gerados, como as senhas do `random_password`; o parâmetro expõe só o valor nomeado. E a pipeline da aplicação, que não roda Terraform, lê o mesmo contrato com o `aws` CLI. Os parâmetros são do tipo `String` padrão, sem custo.
 
 **Porquê:** quatro repositórios com dependência explícita e nomeada, em vez de quatro repositórios que precisam ser lidos juntos para se entender.
 
@@ -727,7 +731,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
 - **"Infraestrutura"** (`infra.yml`): só pelo botão, com a escolha entre `apply` e `destroy`, sobre o mesmo estado que o terminal usa.
 
-**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, ou sem o banco, escreve que a publicação foi pulada e termina verde.
+**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, ou sem o banco, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
 
 **O ambiente sobe numa ordem, e desce na inversa.** Sobe o cluster, pelo botão do repositório dele; depois o banco, pelo botão do dele; depois a autenticação e o API Gateway; e por último a aplicação, pelo botão ou por um merge. Desce a autenticação, depois o banco, depois o cluster. A ordem é a das dependências do contrato do ADR-030: quem lê um parâmetro sobe depois de quem o escreve.
 
@@ -735,7 +739,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Fundamento técnico:**
 
-- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da aplicação é o cluster ativo e o parâmetro do endereço do banco. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
+- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, e o parâmetro do endereço do banco. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
 - **A publicação da aplicação monta os Secrets na hora.** O passo "Segredos do banco e da aplicação" lê do SSM os ARNs, do Secrets Manager a senha mestre do banco, a senha do papel `autenticacao` e o segredo do JWT de funcionário, mascara os três no log e cria os Secrets `banco` e `oficina-app` no namespace. O endereço do banco entra no ConfigMap e no Job da carga numa cópia dos manifestos, como a imagem do commit já entrava. Nenhum segredo fica versionado nos manifestos, e nenhum valor muda de nome entre uma subida e outra.
 - **O passo "Deploy do banco de dados" mostra o Flyway aplicando as migrations no RDS** e espera a carga de demonstração. O banco é provisionado pelo Terraform, no repositório do banco; a pipeline da aplicação é dona do schema e dos dados.
 - **A política de confiança da role aceita oito assuntos**, um por repositório e por ambiente, no formato que o GitHub emite para os repositórios criados depois de 15/07/2026, com os IDs do dono e do repositório: `repo:<dono>@<id>/<repositório>@<id>:environment:<ambiente>`. Todo job que assume a role declara o ambiente da branch, e o ambiente só aceita a própria branch (ADR-037), então a cadeia é branch, ambiente, role. Um pull request não alcança a role por três caminhos independentes: o job de conferência não declara ambiente nem pede o token, o GitHub não entrega o token a pull request vindo de fork, e o ambiente recusa uma branch que não é a dele.
@@ -753,7 +757,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Quatro roles, uma por repositório:** o mesmo alcance, com a configuração quatro vezes.
 - **Secrets do Kubernetes criados pelo Terraform do cluster:** o Terraform do cluster não lê o banco, que sobe depois dele, e a senha mestre passaria pelo estado.
 
-**Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e os READMEs dizem isso. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de derrubar o ambiente é um deploy de verdade.
+**Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e o README da aplicação diz isso. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de derrubar o ambiente é um deploy de verdade.
 
 ---
 
