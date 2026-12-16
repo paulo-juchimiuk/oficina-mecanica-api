@@ -431,7 +431,7 @@ Os quatro pacotes de cada contexto já eram esses quatro círculos, e a direçã
 
 **Decisão:** as duas rotas públicas que já existem, de aprovação e de reprovação pelo código de acompanhamento, **são** a entrada da notificação externa. Nada novo se cria; o contrato e o README passam a chamá-las pelas palavras do enunciado.
 
-**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código, que é a credencial do cliente para responder (ADR-007 e ADR-022); desde o ADR-033, o código só identifica a OS, e quem responde é o cliente identificado pelo CPF, com o JWT dele. O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
+**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código da OS (ADR-007 e ADR-022), que desde o ADR-033 só identifica a OS: quem responde é o cliente identificado pelo CPF, com o JWT dele. O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
 
 **Alternativa recusada:** um endpoint único com a decisão no corpo da requisição. Traria de volta a escrita de decisão como dado, contra o ADR-022, que é a razão de as transições serem disparadas por comando e não por escrita de status.
 
