@@ -56,6 +56,7 @@
     const ROTA_DE_ACOMPANHAMENTO = "/api/v1/acompanhamento/";
     const ROTA_DE_AUTENTICACAO = "/autenticacao";
     const NAO_AUTORIZADO = 401;
+    const PROIBIDO = 403;
     const ROTA_INEXISTENTE = 404;
     const SEM_AUTENTICACAO_NESTE_AMBIENTE = "A identificação pelo CPF existe no ambiente na nuvem, pelo API Gateway. Neste ambiente local ela não está disponível.";
     const SESSAO_ENCERRADA = "Sua identificação expirou. Informe o CPF de novo.";
@@ -174,7 +175,7 @@
     }
 
     function tratarFalha(erro) {
-        if (erro instanceof ErroDaOficina && erro.status === NAO_AUTORIZADO) {
+        if (erro instanceof ErroDaOficina && (erro.status === NAO_AUTORIZADO || erro.status === PROIBIDO)) {
             pedirIdentificacao(SESSAO_ENCERRADA);
             return;
         }

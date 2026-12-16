@@ -128,15 +128,16 @@ public abstract class IntegracaoBase {
     protected static String tokenAssinado(String emissor, String sujeito, String perfil, String segredo) {
         SecretKeySpec chave = new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), ALGORITMO_DA_CHAVE);
         Instant agora = Instant.now();
-        JwtClaimsSet reivindicacoes = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder reivindicacoes = JwtClaimsSet.builder()
                 .issuer(emissor)
                 .subject(sujeito)
                 .issuedAt(agora)
-                .expiresAt(agora.plus(VALIDADE_DO_TOKEN))
-                .claim("perfil", perfil)
-                .build();
+                .expiresAt(agora.plus(VALIDADE_DO_TOKEN));
+        if (perfil != null) {
+            reivindicacoes.claim("perfil", perfil);
+        }
         return new NimbusJwtEncoder(new ImmutableSecret<>(chave))
-                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), reivindicacoes))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), reivindicacoes.build()))
                 .getTokenValue();
     }
 }

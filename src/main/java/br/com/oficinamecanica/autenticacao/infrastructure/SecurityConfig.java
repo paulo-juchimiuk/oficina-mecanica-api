@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.annotations.servers.Server;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableWebSecurity
 @OpenAPIDefinition(
         info = @Info(title = "API da Oficina Mecanica", version = "1.0.0"),
+        servers = @Server(url = "/"),
         security = @SecurityRequirement(name = SecurityConfig.ESQUEMA_JWT))
 @SecurityScheme(name = SecurityConfig.ESQUEMA_JWT, type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @SecurityScheme(name = SecurityConfig.ESQUEMA_JWT_DO_CLIENTE, type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
