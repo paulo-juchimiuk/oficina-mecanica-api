@@ -18,12 +18,12 @@ public class AprovarOrcamentoUseCase {
         this.notificador = notificador;
     }
 
-    public Acompanhamento executar(String codigo) {
-        OrdemServico ordemServico = ConsultarAcompanhamentoUseCase.ordemDoCodigoComTrava(ordensServico, codigo);
+    public Acompanhamento executar(String codigo, String documentoDoCliente) {
+        OrdemServico ordemServico = acompanhamento.ordemDoClienteComTrava(codigo, documentoDoCliente);
         int versaoAprovada = ordemServico.aprovarOrcamento().versao();
         OrdemServico gravada = ordensServico.salvar(ordemServico);
         notificador.notificarMudancaDeStatus(gravada);
         reservaDePecas.reservar(ordemServico.id(), ordemServico.itensDePecaIntroduzidosPor(versaoAprovada));
-        return acompanhamento.executar(codigo);
+        return acompanhamento.executar(codigo, documentoDoCliente);
     }
 }

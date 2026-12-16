@@ -1,6 +1,7 @@
 package br.com.oficinamecanica.ordemservico.application;
 
 import br.com.oficinamecanica.ordemservico.domain.AcompanhamentoNaoEncontradoException;
+import br.com.oficinamecanica.ordemservico.domain.Clientes;
 import br.com.oficinamecanica.ordemservico.domain.CodigoAcompanhamento;
 import br.com.oficinamecanica.ordemservico.domain.DescricaoDoVeiculo;
 import br.com.oficinamecanica.ordemservico.domain.ItemOrcamento;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 public class ConsultarAcompanhamentoUseCase {
 
@@ -24,17 +26,19 @@ public class ConsultarAcompanhamentoUseCase {
     private final Veiculos veiculos;
     private final Servicos servicos;
     private final Pecas pecas;
+    private final Clientes clientes;
 
     public ConsultarAcompanhamentoUseCase(OrdemServicoRepository ordensServico, Veiculos veiculos,
-                                          Servicos servicos, Pecas pecas) {
+                                          Servicos servicos, Pecas pecas, Clientes clientes) {
         this.ordensServico = ordensServico;
         this.veiculos = veiculos;
         this.servicos = servicos;
         this.pecas = pecas;
+        this.clientes = clientes;
     }
 
-    public Acompanhamento executar(String codigo) {
-        OrdemServico ordemServico = ordemDoCodigo(ordensServico, codigo);
+    public Acompanhamento executar(String codigo, String documentoDoCliente) {
+        OrdemServico ordemServico = ordemDoCliente(codigo, documentoDoCliente, ordensServico::buscarPorCodigoAcompanhamento);
         Optional<Orcamento> versao = ordemServico.versaoMaisRecenteEnviada();
         return new Acompanhamento(
                 ordemServico.status(),
@@ -44,16 +48,20 @@ public class ConsultarAcompanhamentoUseCase {
                 ordemServico.transicoes());
     }
 
-    static OrdemServico ordemDoCodigo(OrdemServicoRepository ordensServico, String codigo) {
+    OrdemServico ordemDoClienteComTrava(String codigo, String documentoDoCliente) {
+        return ordemDoCliente(codigo, documentoDoCliente, ordensServico::buscarComTravaPorCodigo);
+    }
+
+    private OrdemServico ordemDoCliente(String codigo, String documentoDoCliente,
+                                        Function<CodigoAcompanhamento, Optional<OrdemServico>> busca) {
         return CodigoAcompanhamento.de(codigo)
-                .flatMap(ordensServico::buscarPorCodigoAcompanhamento)
+                .flatMap(busca)
+                .filter(ordemServico -> pertenceAoCliente(ordemServico, documentoDoCliente))
                 .orElseThrow(AcompanhamentoNaoEncontradoException::new);
     }
 
-    static OrdemServico ordemDoCodigoComTrava(OrdemServicoRepository ordensServico, String codigo) {
-        return CodigoAcompanhamento.de(codigo)
-                .flatMap(ordensServico::buscarComTravaPorCodigo)
-                .orElseThrow(AcompanhamentoNaoEncontradoException::new);
+    private boolean pertenceAoCliente(OrdemServico ordemServico, String documentoDoCliente) {
+        return clientes.documentoDe(ordemServico.clienteId()).filter(documentoDoCliente::equals).isPresent();
     }
 
     private DescricaoDoVeiculo descricaoDoVeiculo(UUID veiculoId) {

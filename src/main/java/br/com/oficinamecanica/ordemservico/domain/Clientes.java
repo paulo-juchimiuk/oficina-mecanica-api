@@ -8,4 +8,6 @@ public interface Clientes {
     Optional<UUID> identidadePorDocumento(String documento);
 
     Optional<String> emailDe(UUID clienteId);
+
+    Optional<String> documentoDe(UUID clienteId);
 }

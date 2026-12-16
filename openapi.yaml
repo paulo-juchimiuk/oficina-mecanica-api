@@ -4,7 +4,7 @@ info:
   description: |
     Back-end monolitico do MVP da oficina. Status da OS - Recebida, Em diagnostico, Aguardando aprovacao, Em execucao, Finalizada, Entregue; Cancelada e 7o status decidido no ADR-008.
 
-    Autorizacao: todo endpoint fora da tag Acompanhamento e do login exige JWT e responde 401 sem token valido. Para nao repetir a mesma resposta em 36 operacoes, o 401 e declarado nas operacoes de referencia (os quatro verbos de Clientes, as listagens dos quatro cadastros, a listagem de Ordens de Servico, a de pendencias de pecas e a metrica de tempo medio); a ausencia da declaracao nas demais nao significa acesso liberado. O 401 do login e outro: ele e publico, nao envolve JWT nenhum, e responde credencial invalida.
+    Autorizacao: dois emissores de JWT, cada um com o proprio segredo (ADR-034). As rotas da tag Acompanhamento exigem o JWT do cliente, emitido pela funcao de autenticacao por CPF (POST /autenticacao, no API Gateway, documentado no repositorio oficina-mecanica-autenticacao), e respondem 401 sem token valido e 403 ao token de funcionario. Todo outro endpoint, fora do login, exige o JWT de funcionario, responde 401 sem token valido e 403 ao token do cliente. Para nao repetir a mesma resposta em 36 operacoes, o 401 e declarado nas operacoes de referencia (os quatro verbos de Clientes, as listagens dos quatro cadastros, a listagem de Ordens de Servico, a de pendencias de pecas e a metrica de tempo medio); a ausencia da declaracao nas demais nao significa acesso liberado. O 401 do login e outro: ele e publico, nao envolve JWT nenhum, e responde credencial invalida.
 
     Erros de protocolo nao sao repetidos operacao a operacao, e todos respondem no schema Erro nas rotas desta API, isto e sob o prefixo declarado em servers, inclusive nas rotas publicas: corpo ausente ou malformado e recusado com 400 nas operacoes que recebem corpo; Content-Type ausente ou diferente de application/json e recusado com 415, tambem so nas que recebem corpo, porque GET e DELETE nao consomem corpo e ignoram o cabecalho; identificador de caminho fora do formato UUID e recusado com 400 em qualquer operacao que tenha {id}, e o formato exigido e o canonico de 36 caracteres, entao forma abreviada ou com grupos de tamanho errado e recusada em vez de completada; metodo nao suportado responde 405; Accept cujo tipo de midia nao case com application/json responde 406 nas respostas de SUCESSO que carregam corpo, e o 204 das remocoes nao carrega corpo, nao negocia formato e sai normalmente; as respostas de erro tratadas pela aplicacao saem no schema Erro em application/json mesmo quando o Accept nao o aceita, porque erro fora do envelope nao seria legivel pelo cliente da API; e falha interna responde 500. Requisicao recusada antes do despacho para o controlador, seja pelo servidor de aplicacao, pelo filtro de seguranca ou pelo tratador padrao do framework, nao alcanca esse tratamento e responde no formato de quem a recusou.
   version: 1.0.0
@@ -13,7 +13,7 @@ servers:
 tags:
   - {name: Autenticacao, description: emissao de token JWT para as APIs administrativas}
   - {name: OrdensServico, description: fluxo da Ordem de Servico (administrativo)}
-  - {name: Acompanhamento, description: 'consulta, aprovacao e reprovacao pelo Cliente via Codigo de acompanhamento, sem JWT'}
+  - {name: Acompanhamento, description: 'consulta, aprovacao e reprovacao pelo Cliente via Codigo de acompanhamento, com o JWT do cliente (ADR-033)'}
   - {name: Clientes, description: CRUD de clientes (referencia completa dos quatro verbos)}
   - {name: Veiculos, description: CRUD de veiculos}
   - {name: Servicos, description: CRUD de servicos do catalogo}
@@ -150,35 +150,41 @@ paths:
   /acompanhamento/{codigoAcompanhamento}:
     get:
       tags: [Acompanhamento]
-      summary: Consultar progresso da OS (Cliente, sem JWT)
-      description: Consumido pelo Aplicativo do Cliente. O Codigo de acompanhamento da acesso somente a esta OS (ADR-007).
-      security: []
+      summary: Consultar progresso da OS (Cliente, com o JWT do cliente)
+      description: Consumido pela pagina de acompanhamento do Cliente. O Codigo de acompanhamento identifica a OS, e o JWT do cliente diz quem consulta; so o cliente titular da OS a ve (ADR-033).
+      security: [{jwtCliente: []}]
       parameters: [{$ref: '#/components/parameters/CodigoAcompanhamento'}]
       responses:
         '200': {description: 'Status, historico e Orcamento mais recente', content: {application/json: {schema: {$ref: '#/components/schemas/Acompanhamento'}}}}
+        '401': {$ref: '#/components/responses/NaoAutorizado'}
+        '403': {$ref: '#/components/responses/AcessoNegado'}
         '404': {$ref: '#/components/responses/NaoEncontrado'}
 
   /acompanhamento/{codigoAcompanhamento}/orcamento/aprovacao:
     post:
       tags: [Acompanhamento]
-      summary: Notificacao externa de aprovacao do orcamento (Cliente, sem JWT)
-      description: 'Entrada da notificacao externa de aprovacao do orcamento: quem chama esta rota esta fora do sistema e porta o Codigo de acompanhamento, que e a credencial do Cliente para responder (ADR-022). Exige AGUARDANDO_APROVACAO: o poder de aprovar expira pela maquina de estados (ADR-007). Aprovacao do orcamento mais recente. Leva a OS a EM_EXECUCAO (transicao automatica do agregado) e ativa a Reserva de pecas.'
-      security: []
+      summary: Notificacao externa de aprovacao do orcamento (Cliente, com o JWT do cliente)
+      description: 'Entrada da notificacao externa de aprovacao do orcamento: quem chama esta rota esta fora do sistema, porta o Codigo de acompanhamento da OS e o JWT do cliente titular dela (ADR-022, ADR-033). Exige AGUARDANDO_APROVACAO: o poder de aprovar expira pela maquina de estados (ADR-007). Aprovacao do orcamento mais recente. Leva a OS a EM_EXECUCAO (transicao automatica do agregado) e ativa a Reserva de pecas.'
+      security: [{jwtCliente: []}]
       parameters: [{$ref: '#/components/parameters/CodigoAcompanhamento'}]
       responses:
         '200': {description: Orcamento aprovado, content: {application/json: {schema: {$ref: '#/components/schemas/Acompanhamento'}}}}
+        '401': {$ref: '#/components/responses/NaoAutorizado'}
+        '403': {$ref: '#/components/responses/AcessoNegado'}
         '404': {$ref: '#/components/responses/NaoEncontrado'}
         '409': {$ref: '#/components/responses/ConflitoDeEstado'}
 
   /acompanhamento/{codigoAcompanhamento}/orcamento/reprovacao:
     post:
       tags: [Acompanhamento]
-      summary: Notificacao externa de recusa do orcamento (Cliente, sem JWT)
-      description: 'Entrada da notificacao externa de recusa do orcamento: quem chama esta rota esta fora do sistema e porta o Codigo de acompanhamento (ADR-022). Exige AGUARDANDO_APROVACAO: o poder de reprovar expira pela maquina de estados (ADR-007). Reprovacao do orcamento mais recente. O desfecho depende de haver versao aprovada nesta OS - se NAO houver, a OS vai a CANCELADA; se houver, a OS volta a EM_EXECUCAO e somente o escopo ja aprovado e concluido (ADR-008).'
-      security: []
+      summary: Notificacao externa de recusa do orcamento (Cliente, com o JWT do cliente)
+      description: 'Entrada da notificacao externa de recusa do orcamento: quem chama esta rota esta fora do sistema, porta o Codigo de acompanhamento da OS e o JWT do cliente titular dela (ADR-022, ADR-033). Exige AGUARDANDO_APROVACAO: o poder de reprovar expira pela maquina de estados (ADR-007). Reprovacao do orcamento mais recente. O desfecho depende de haver versao aprovada nesta OS - se NAO houver, a OS vai a CANCELADA; se houver, a OS volta a EM_EXECUCAO e somente o escopo ja aprovado e concluido (ADR-008).'
+      security: [{jwtCliente: []}]
       parameters: [{$ref: '#/components/parameters/CodigoAcompanhamento'}]
       responses:
         '200': {description: Orcamento reprovado, content: {application/json: {schema: {$ref: '#/components/schemas/Acompanhamento'}}}}
+        '401': {$ref: '#/components/responses/NaoAutorizado'}
+        '403': {$ref: '#/components/responses/AcessoNegado'}
         '404': {$ref: '#/components/responses/NaoEncontrado'}
         '409': {$ref: '#/components/responses/ConflitoDeEstado'}
 
@@ -457,7 +463,12 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT das APIs administrativas; obtido em /auth/login. Toda rota administrativa responde 401 sem token valido.
+      description: JWT das APIs administrativas; obtido em /auth/login. Toda rota administrativa responde 401 sem token valido e 403 ao token do cliente.
+    jwtCliente:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT do cliente, emitido pela funcao de autenticacao por CPF (POST /autenticacao no API Gateway), com iss oficina-mecanica-autenticacao, sub igual ao documento do cliente e perfil CLIENTE, valido por 60 minutos (ADR-034).'
 
   parameters:
     IdRecurso:
@@ -472,11 +483,14 @@ components:
     NaoAutorizado:
       description: JWT ausente, invalido ou expirado
       content: {application/json: {schema: {$ref: '#/components/schemas/Erro'}}}
+    AcessoNegado:
+      description: 'Token valido, de perfil sem acesso a esta rota: o de funcionario nas rotas do cliente, ou o do cliente nas administrativas'
+      content: {application/json: {schema: {$ref: '#/components/schemas/Erro'}}}
     CredenciaisInvalidas:
       description: 'Login ou senha invalidos. Resposta do proprio login, que e publico e nao envolve JWT nenhum'
       content: {application/json: {schema: {$ref: '#/components/schemas/Erro'}}}
     NaoEncontrado:
-      description: 'Recurso inexistente. Nas rotas de acompanhamento o 404 e UNIFORME (ADR-007): codigo inexistente e codigo de outra OS respondem igual, nunca distinguindo "nao existe" de "nao e seu"'
+      description: 'Recurso inexistente. Nas rotas de acompanhamento o 404 e UNIFORME (ADR-033): codigo inexistente e OS de outro cliente respondem igual, nunca distinguindo "nao existe" de "nao e seu"'
       content: {application/json: {schema: {$ref: '#/components/schemas/Erro'}}}
     ConflitoDeEstado:
       description: 'Operacao viola a maquina de estados da OS ou uma regra de dominio (ex. Documento ou Placa ja cadastrados, cadastro com OS em andamento, reserva fora da situacao que a operacao exige)'

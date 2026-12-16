@@ -17,10 +17,10 @@ public class ReprovarOrcamentoUseCase {
         this.notificador = notificador;
     }
 
-    public Acompanhamento executar(String codigo) {
-        OrdemServico ordemServico = ConsultarAcompanhamentoUseCase.ordemDoCodigoComTrava(ordensServico, codigo);
+    public Acompanhamento executar(String codigo, String documentoDoCliente) {
+        OrdemServico ordemServico = acompanhamento.ordemDoClienteComTrava(codigo, documentoDoCliente);
         ordemServico.reprovarOrcamento();
         notificador.notificarMudancaDeStatus(ordensServico.salvar(ordemServico));
-        return acompanhamento.executar(codigo);
+        return acompanhamento.executar(codigo, documentoDoCliente);
     }
 }
