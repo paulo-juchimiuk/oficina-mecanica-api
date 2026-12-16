@@ -160,6 +160,14 @@ class AutenticacaoIT extends IntegracaoBase {
     }
 
     @Test
+    @DisplayName("deve declarar na especificacao gerada o servidor relativo, que vale no compose e atras do gateway em HTTPS")
+    void deveDeclararServidorRelativoNaEspecificacaoGerada() throws Exception {
+        mockMvc.perform(get("/v3/api-docs").header("X-Forwarded-Proto", "http"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.servers[0].url").value("/"));
+    }
+
+    @Test
     @DisplayName("deve identificar a especificacao gerada com o mesmo titulo e versao do contrato versionado")
     void deveIdentificarEspecificacaoComOsDadosDoContrato() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))

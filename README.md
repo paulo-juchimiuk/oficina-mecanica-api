@@ -116,7 +116,7 @@ O `seed` é um contêiner de tarefa única: espera o schema existir, carrega uma
 O que já vem carregado: **uma Ordem de Serviço em cada um dos sete status**, com o histórico completo de transições (insumo do tempo médio de execução), clientes PF e PJ, veículos nos dois formatos de placa, catálogo de serviços e peças com saldo e estoque mínimo.
 
 - Usuário administrativo de demonstração: login `admin`, senha `admin123`, apenas para o ambiente local de avaliação.
-- Segredos de assinatura do JWT de funcionário e do JWT de cliente: fixados no `application.yml` e no `docker-compose.yml`, **apenas para o ambiente local de avaliação**, para que o ambiente suba sem configuração externa. Como ele está versionado, qualquer pessoa com o repositório emite um token válido, então **este valor não serve a nenhum ambiente real**; lá ele entra pela variável `JWT_SEGREDO`.
+- Segredos de assinatura do JWT de funcionário e do JWT de cliente: fixados no `application.yml` e no `docker-compose.yml`, **apenas para o ambiente local de avaliação**, para que o ambiente suba sem configuração externa. Como eles estão versionados, qualquer pessoa com o repositório emite um token válido, então **estes valores não servem a nenhum ambiente real**; lá eles entram pelas variáveis `JWT_SEGREDO` e `JWT_SEGREDO_DO_CLIENTE`.
 - As Ordens de Serviço em estado **vivo** (recebida, em diagnóstico, aguardando aprovação, em execução) têm datas **relativas ao momento da carga**, de propósito: elas mantêm a ordem aguardando aprovação dentro da janela em que o lembrete é devido, em vez de o ambiente envelhecer junto com o arquivo. O disparo automático do lembrete **não faz parte do MVP** (ADR-008); o que o ambiente entrega é o estado que o torna devido. As **encerradas** mantêm data absoluta no passado, porque são histórico. As duas concluídas alimentam o tempo médio de execução; a cancelada não, porque nunca entrou em execução.
 - A carga acontece na **primeira subida**. Como o banco usa volume nomeado, subir de novo não recarrega, e o serviço `seed` detecta que já há dados e não faz nada. Para recomeçar do zero, `docker compose down -v && docker compose up --build`.
 
@@ -152,7 +152,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/clientes
 
 O token é HS256, com validade padrão de 60 minutos, assinado com o segredo de `oficina.jwt.segredo`. O segredo precisa ter no mínimo 32 bytes: abaixo disso a aplicação **não sobe**, e falha com a contagem de bytes na mensagem, em vez de quebrar no primeiro login.
 
-**O cliente** se identifica pelo CPF na função de autenticação, `POST /autenticacao` no API Gateway, e recebe um JWT de outro emissor, `oficina-mecanica-autenticacao`, conferido com outro segredo, o de `oficina.jwt.segredo-do-cliente` (variável `JWT_SEGREDO_DO_CLIENTE`). A aplicação escolhe o segredo pelo emissor do token (ADR-034). O token do cliente abre só as três rotas de acompanhamento, e só da Ordem de Serviço dele: a de outro cliente responde o mesmo 404 de um código inexistente. O de funcionário não abre essas três. Fora do que abre, cada um responde `403` com `{"codigo": "ACESSO_NEGADO", ...}`.
+**O cliente** se identifica pelo CPF na função de autenticação, `POST /autenticacao` no API Gateway, e recebe um JWT de outro emissor, `oficina-mecanica-autenticacao`, conferido com outro segredo, o de `oficina.jwt.segredo-do-cliente` (variável `JWT_SEGREDO_DO_CLIENTE`). A aplicação escolhe o segredo pelo emissor do token (ADR-034). O token do cliente abre só as três rotas de acompanhamento, e só da Ordem de Serviço dele: a de outro cliente responde o mesmo 404 de um código inexistente. O de funcionário não abre essas três. Fora do que abre, cada um responde `403` com `{"codigo": "ACESSO_NEGADO", ...}`. Pelo gateway, as rotas do cliente passam antes pelo autorizador, e a recusa é dele: `401` sem o cabeçalho `Authorization`, e `403` com `{"message": "Forbidden"}` para qualquer token que ele não aceite, inclusive o de funcionário.
 
 ## Execução local sem Docker
 
@@ -253,7 +253,7 @@ kubectl -n oficina port-forward service/oficina-app 8080:8080
 kubectl -n oficina port-forward service/email 8025:8025
 ```
 
-Com os dois de pé, a API, o Swagger e a autenticação respondem nos mesmos endereços do ambiente de Compose, em `localhost:8080`, e a caixa de e-mail em `http://localhost:8025`; o link do e-mail do orçamento aponta para `localhost:8080` e abre pelo mesmo encaminhamento. As portas são as do Compose, então os dois ambientes não ficam de pé ao mesmo tempo na mesma máquina: `docker compose down` antes.
+Com os dois de pé, a API, o Swagger e a autenticação respondem nos mesmos endereços do ambiente de Compose, em `localhost:8080`, e a caixa de e-mail em `http://localhost:8025`; o link do e-mail do orçamento aponta para a página servida pelo API Gateway, que pede o CPF, e não para o encaminhamento. As portas são as do Compose, então os dois ambientes não ficam de pé ao mesmo tempo na mesma máquina: `docker compose down` antes.
 
 ```bash
 curl -s localhost:8080/actuator/health/readiness

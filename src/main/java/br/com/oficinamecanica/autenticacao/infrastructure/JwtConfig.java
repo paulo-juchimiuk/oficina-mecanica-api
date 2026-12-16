@@ -7,7 +7,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationManagerResolver;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -19,6 +21,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtIss
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.function.Predicate;
 
 @Configuration
 class JwtConfig {
@@ -26,6 +29,8 @@ class JwtConfig {
     static final String EMISSOR_DA_APLICACAO = "oficina-mecanica-api";
     static final String EMISSOR_DA_AUTENTICACAO = "oficina-mecanica-autenticacao";
     static final String AUTORIDADE_DO_CLIENTE = "PERFIL_CLIENTE";
+
+    private static final String PERFIL_DO_CLIENTE = "CLIENTE";
 
     private static final String ALGORITMO_DA_CHAVE = "HmacSHA256";
     private static final int BYTES_MINIMOS_DO_SEGREDO = 32;
@@ -49,17 +54,27 @@ class JwtConfig {
     @Bean
     AuthenticationManagerResolver<HttpServletRequest> autenticacaoPorEmissor() {
         Map<String, AuthenticationManager> porEmissor = Map.of(
-                EMISSOR_DA_APLICACAO, autenticacaoDoEmissor(chaveDaAplicacao, EMISSOR_DA_APLICACAO),
-                EMISSOR_DA_AUTENTICACAO, autenticacaoDoEmissor(chaveDoCliente, EMISSOR_DA_AUTENTICACAO));
+                EMISSOR_DA_APLICACAO, autenticacaoDoEmissor(chaveDaAplicacao, EMISSOR_DA_APLICACAO, JwtConfig::perfilDeFuncionario),
+                EMISSOR_DA_AUTENTICACAO, autenticacaoDoEmissor(chaveDoCliente, EMISSOR_DA_AUTENTICACAO, JwtConfig::perfilDeCliente));
         return new JwtIssuerAuthenticationManagerResolver(porEmissor::get);
     }
 
-    private static AuthenticationManager autenticacaoDoEmissor(SecretKeySpec chave, String emissor) {
+    private static AuthenticationManager autenticacaoDoEmissor(SecretKeySpec chave, String emissor, Predicate<Object> perfilAceito) {
         NimbusJwtDecoder decodificador = NimbusJwtDecoder.withSecretKey(chave).macAlgorithm(MacAlgorithm.HS256).build();
-        decodificador.setJwtValidator(JwtValidators.createDefaultWithIssuer(emissor));
+        decodificador.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(emissor),
+                new JwtClaimValidator<>(CLAIM_PERFIL, perfilAceito)));
         JwtAuthenticationProvider provedor = new JwtAuthenticationProvider(decodificador);
         provedor.setJwtAuthenticationConverter(perfilComoAutoridade());
         return provedor::authenticate;
+    }
+
+    private static boolean perfilDeCliente(Object perfil) {
+        return PERFIL_DO_CLIENTE.equals(perfil);
+    }
+
+    private static boolean perfilDeFuncionario(Object perfil) {
+        return perfil instanceof String texto && !texto.isBlank() && !PERFIL_DO_CLIENTE.equals(texto);
     }
 
     private static JwtAuthenticationConverter perfilComoAutoridade() {

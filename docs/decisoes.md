@@ -431,7 +431,7 @@ Os quatro pacotes de cada contexto já eram esses quatro círculos, e a direçã
 
 **Decisão:** as duas rotas públicas que já existem, de aprovação e de reprovação pelo código de acompanhamento, **são** a entrada da notificação externa. Nada novo se cria; o contrato e o README passam a chamá-las pelas palavras do enunciado.
 
-**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código, que é a credencial do cliente para responder (ADR-007 e ADR-022). O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
+**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código, que é a credencial do cliente para responder (ADR-007 e ADR-022); desde o ADR-033, o código só identifica a OS, e quem responde é o cliente identificado pelo CPF, com o JWT dele. O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
 
 **Alternativa recusada:** um endpoint único com a decisão no corpo da requisição. Traria de volta a escrita de decisão como dado, contra o ADR-022, que é a razão de as transições serem disparadas por comando e não por escrita de status.
 
@@ -731,12 +731,12 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Decisão:** cada um dos quatro repositórios tem a própria pipeline no GitHub Actions, em runner hospedado pelo GitHub, e todas entram na AWS **por OIDC**, assumindo a mesma role `oficina-github-actions`. Este ADR substitui o ADR-029, e o que dele continua valendo está reafirmado abaixo.
 
-**Nos dois repositórios de infraestrutura**, dois workflows:
+**Nos três repositórios com Terraform**, o do cluster, o do banco e o da autenticação, dois workflows:
 
-- **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
+- **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`, e, no da autenticação, antes dela, os testes e o pacote da função. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
 - **"Infraestrutura"** (`infra.yml`): só pelo botão, com a escolha entre `apply` e `destroy`, sobre o mesmo estado que o terminal usa.
 
-**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, ou sem o banco, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
+**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, sem o banco ou sem a autenticação, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
 
 **O ambiente sobe numa ordem, e desce na inversa.** Sobe o cluster, pelo botão do repositório dele; depois o banco, pelo botão do dele; depois a autenticação e o API Gateway; e por último a aplicação, pelo botão ou por um merge. Desce a autenticação, depois o banco, depois o cluster. A ordem é a das dependências do contrato do ADR-030: quem lê um parâmetro sobe depois de quem o escreve.
 
@@ -744,7 +744,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Fundamento técnico:**
 
-- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, o parâmetro do endereço do banco e, desde a autenticação por CPF (ADR-033), o do endereço do gateway. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
+- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da autenticação é o listener do balanceador e o endereço do banco; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, o parâmetro do endereço do banco e, desde a autenticação por CPF (ADR-033), o do endereço do gateway. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
 - **A publicação da aplicação monta os Secrets na hora.** O passo "Segredos do banco e da aplicação" lê do SSM os ARNs, do Secrets Manager a senha mestre do banco, a senha do papel `autenticacao` e os segredos do JWT de funcionário e do JWT de cliente, mascara todos no log e cria os Secrets `banco` e `oficina-app` no namespace. O endereço do banco entra no ConfigMap e no Job da carga, e o do gateway no ConfigMap, para o link do e-mail, numa cópia dos manifestos, como a imagem do commit já entrava. Nenhum segredo fica versionado nos manifestos, e nenhum valor muda de nome entre uma subida e outra.
 - **O passo "Deploy do banco de dados" mostra o Flyway aplicando as migrations no RDS** e espera a carga de demonstração. O banco é provisionado pelo Terraform, no repositório do banco; a pipeline da aplicação é dona do schema e dos dados.
 - **A política de confiança da role aceita oito assuntos**, um por repositório e por ambiente, no formato que o GitHub emite para os repositórios criados depois de 15/07/2026, com os IDs do dono e do repositório: `repo:<dono>@<id>/<repositório>@<id>:environment:<ambiente>`. Todo job que assume a role declara o ambiente da branch, e o ambiente só aceita a própria branch (ADR-037), então a cadeia é branch, ambiente, role. Um pull request não alcança a role por três caminhos independentes: o job de conferência não declara ambiente nem pede o token, o GitHub não entrega o token a pull request vindo de fork, e o ambiente recusa uma branch que não é a dele.
@@ -782,6 +782,8 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **O alcance sobre três ADRs que continuam vigentes:** o ADR-022 continua, e a aprovação e a recusa seguem sendo comandos; o que muda é quem pode chamá-los. O ADR-026 continua, e a página de resposta e o aviso por e-mail seguem como estão; o que muda é que a página pede o CPF antes de mostrar o orçamento. O ADR-025 continua: o controller entrega ao caso de uso o documento do token, e é o caso de uso que confere a titularidade, pela porta `Clientes`, sem framework no anel da aplicação.
 
+**O que continua do ADR-007, que este substitui:** o código de acompanhamento como identificador opaco de 128 bits, comparado por igualdade exata, com 404 uniforme; o poder de aprovar e de reprovar expirando pela máquina de estados, porque só existe com a OS em Aguardando aprovação; e a caixa de e-mail do ambiente local, sem provedor externo nem credencial.
+
 **Porquê:** é a autenticação que o enunciado pede, na borda e no lugar que conhece a OS, sem tirar do cliente a simplicidade do link do e-mail.
 
 **Alternativas recusadas:**
@@ -804,8 +806,9 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Fundamento técnico:**
 
-- **Um segredo por emissor.** Com um segredo só, quem tivesse o da função poderia assinar um token de funcionário, e a função roda fora do cluster, em outro repositório, com outra role. Separados, o segredo da função só assina tokens que abrem as três rotas do cliente, e o da aplicação continua sem sair dela.
-- **O emissor escolhe o decodificador, e o decodificador confere o emissor.** Um token assinado com o segredo do cliente mas declarando o emissor da aplicação vai para o decodificador da aplicação e falha na assinatura; o contrário também. Os testes de integração cobrem os dois casos, o token sem assinatura válida e o de perfil trocado.
+- **Um segredo por emissor.** Com um segredo só, quem tivesse o da função poderia assinar um token de funcionário, e a função roda fora do cluster, em outro repositório, com outra role. Separados, e com cada decodificador conferindo também o perfil (o do cliente só aceita `CLIENTE`; o da aplicação recusa `CLIENTE` e o token sem perfil), o segredo da função só assina tokens que abrem as três rotas do cliente, e o da aplicação continua sem sair dela.
+- **O emissor escolhe o decodificador, e o decodificador confere o emissor.** Um token assinado com o segredo do cliente mas declarando o emissor da aplicação vai para o decodificador da aplicação e falha na assinatura; o contrário também. Os testes de integração cobrem os dois casos, o token sem assinatura válida e o de perfil trocado, nos dois emissores.
+- **O gateway guarda a resposta do autorizador por até 300 segundos** para o mesmo cabeçalho `Authorization`, e a aplicação confere assinatura, emissor, perfil e validade a cada chamada. Um token que vence nesse intervalo passa pelo gateway e é recusado pela aplicação com `401`, passada a tolerância de relógio padrão do Spring Security, de 60 segundos.
 - **HS256, como o JWT de funcionário já era.** O autorizador JWT nativo do HTTP API aceita só algoritmos RSA e exige um endereço de chaves públicas do emissor, o que obrigaria a função a publicar chaves e a aplicação a validar outro esquema. O autorizador por função (ADR-035) confere HS256 com o mesmo segredo.
 - **O perfil como autoridade** é o que o Spring Security já sabe ler (`JwtGrantedAuthoritiesConverter`, com o claim `perfil` e o prefixo `PERFIL_`), sem código de autorização espalhado pelos controllers.
 
@@ -849,7 +852,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **RDS Proxy:** cobra pela CPU da instância, com mínimo de duas, para uma função chamada poucas vezes por sessão.
 - **Uma segunda função para os avisos por e-mail:** o enunciado fala em serverless para notificações no desafio, mas os requisitos obrigatórios pedem a função só para a autenticação. O aviso é atômico com a transição de status (ADR-023), e tirá-lo da aplicação quebraria essa atomicidade ou exigiria uma fila.
 
-**Consequência aceita:** a função dentro da VPC deixa interfaces de rede que a AWS libera alguns minutos depois de a função sair, e a destruição do repositório espera por elas; o tempo medido está no README dele. A primeira chamada depois de uma publicação restaura o retrato e é mais lenta que as seguintes.
+**Consequência aceita:** a função dentro da VPC deixa interfaces de rede que a AWS libera de alguns minutos a mais de vinte depois de a função sair, e a destruição do repositório espera por elas; o tempo medido está no README dele. A primeira chamada depois de uma publicação restaura o retrato e é mais lenta que as seguintes.
 
 ---
 

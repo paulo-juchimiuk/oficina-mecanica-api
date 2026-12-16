@@ -4,6 +4,7 @@ import br.com.oficinamecanica.suporte.IntegracaoBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSender;
 import org.springframework.test.web.servlet.ResultActions;
@@ -24,11 +25,15 @@ class AcompanhamentoIT extends IntegracaoBase {
     private static final String DOCUMENTO_DE_OUTRO_CLIENTE = "96001338914";
     private static final int QUANTIDADE_DE_PECAS = 2;
     private static final int SALDO_INICIAL = 10;
+    private static final String PERFIL_DE_FUNCIONARIO = "ADMINISTRADOR";
 
     private String token;
     private UUID veiculoId;
     private UUID servicoId;
     private UUID pecaId;
+
+    @Value("${oficina.jwt.segredo}")
+    private String segredoDaAplicacao;
 
     @BeforeEach
     void prepararCatalogoECadastros() throws Exception {
@@ -206,6 +211,7 @@ class AcompanhamentoIT extends IntegracaoBase {
         String deOutroCliente = tokenDoCliente(DOCUMENTO_DE_OUTRO_CLIENTE);
         String corpoDoInexistente = consultar("ACMP-" + "0".repeat(32), deOutroCliente)
                 .andReturn().getResponse().getContentAsString();
+        int emailsAntesDasTentativas = emailsEnviados().size();
 
         String corpoDaDeOutro = consultar(codigo, deOutroCliente)
                 .andExpect(status().isNotFound())
@@ -213,8 +219,12 @@ class AcompanhamentoIT extends IntegracaoBase {
         mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao")
                         .header("Authorization", "Bearer " + deOutroCliente))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/reprovacao")
+                        .header("Authorization", "Bearer " + deOutroCliente))
+                .andExpect(status().isNotFound());
 
         assertThat(corpoDaDeOutro).isEqualTo(corpoDoInexistente);
+        assertThat(emailsEnviados()).hasSize(emailsAntesDasTentativas);
         consultar(codigo, tokenDoCliente(DOCUMENTO)).andExpect(jsonPath("$.status").value("AGUARDANDO_APROVACAO"));
     }
 
@@ -253,6 +263,33 @@ class AcompanhamentoIT extends IntegracaoBase {
         String trocado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_CLIENTE, segredoDoCliente);
 
         consultar(codigo, trocado).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token assinado com o segredo do cliente, mas com perfil de funcionario, nas rotas administrativas")
+    void deveResponder401AoSegredoDoClienteComPerfilDeFuncionario() throws Exception {
+        String forjado = tokenAssinado(EMISSOR_DA_AUTENTICACAO, DOCUMENTO, PERFIL_DE_FUNCIONARIO, segredoDoCliente);
+
+        mockMvc.perform(get(PREFIXO + "/clientes").header("Authorization", "Bearer " + forjado))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token assinado com o segredo do cliente e sem perfil, nas rotas administrativas")
+    void deveResponder401AoSegredoDoClienteSemPerfil() throws Exception {
+        String semPerfil = tokenAssinado(EMISSOR_DA_AUTENTICACAO, DOCUMENTO, null, segredoDoCliente);
+
+        mockMvc.perform(get(PREFIXO + "/clientes").header("Authorization", "Bearer " + semPerfil))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token assinado com o segredo da aplicacao, mas com perfil de cliente, nas rotas do cliente")
+    void deveResponder401AoSegredoDaAplicacaoComPerfilDeCliente() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+        String forjado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_CLIENTE, segredoDaAplicacao);
+
+        consultar(codigo, forjado).andExpect(status().isUnauthorized());
     }
 
     @Test
