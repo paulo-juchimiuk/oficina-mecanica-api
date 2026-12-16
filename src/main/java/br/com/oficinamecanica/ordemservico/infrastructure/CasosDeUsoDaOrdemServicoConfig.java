@@ -54,8 +54,8 @@ class CasosDeUsoDaOrdemServicoConfig {
     }
 
     @Bean
-    ConsultarAcompanhamentoUseCase consultarAcompanhamentoUseCase(OrdemServicoRepository ordensServico, Veiculos veiculos, Servicos servicos, Pecas pecas) {
-        return new ConsultarAcompanhamentoUseCase(ordensServico, veiculos, servicos, pecas);
+    ConsultarAcompanhamentoUseCase consultarAcompanhamentoUseCase(OrdemServicoRepository ordensServico, Veiculos veiculos, Servicos servicos, Pecas pecas, Clientes clientes) {
+        return new ConsultarAcompanhamentoUseCase(ordensServico, veiculos, servicos, pecas, clientes);
     }
 
     @Bean

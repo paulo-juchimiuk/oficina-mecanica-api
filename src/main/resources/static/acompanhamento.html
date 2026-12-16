@@ -19,12 +19,21 @@
         button:disabled { opacity: 0.5; cursor: wait; }
         .aprovar { background: #2f855a; }
         .recusar { background: #c53030; }
+        .entrar { background: #2b6cb0; }
+        .identificacao { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+        .identificacao[hidden] { display: none; }
+        .identificacao input { font-size: 1rem; padding: 0.5rem; border: 1px solid #9fb3c8; border-radius: 0.3rem; }
     </style>
 </head>
 <body>
 <main>
     <h1>Sua Ordem de Serviço</h1>
     <p class="mensagem" id="mensagem" role="status"></p>
+    <form class="identificacao" id="identificacao" hidden>
+        <label for="cpf">Para ver o orçamento, informe o CPF do titular da Ordem de Serviço:</label>
+        <input id="cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="somente números" required>
+        <button type="submit" class="entrar" id="entrar">Entrar</button>
+    </form>
     <section id="ordem" hidden>
         <p>Veículo: <strong id="veiculo"></strong></p>
         <p>Situação: <strong id="situacao"></strong></p>
@@ -45,23 +54,68 @@
 </main>
 <script>
     const ROTA_DE_ACOMPANHAMENTO = "/api/v1/acompanhamento/";
+    const ROTA_DE_AUTENTICACAO = "/autenticacao";
+    const NAO_AUTORIZADO = 401;
+    const PROIBIDO = 403;
+    const ROTA_INEXISTENTE = 404;
+    const SEM_AUTENTICACAO_NESTE_AMBIENTE = "A identificação pelo CPF existe no ambiente na nuvem, pelo API Gateway. Neste ambiente local ela não está disponível.";
+    const SESSAO_ENCERRADA = "Sua identificação expirou. Informe o CPF de novo.";
     const AGUARDANDO_APROVACAO = "AGUARDANDO_APROVACAO";
     const FALHA_INESPERADA = "Não foi possível consultar a Ordem de Serviço. Confira o link do e-mail e tente de novo.";
     const LINK_INCOMPLETO = "Link incompleto: falta o código de acompanhamento.";
 
     const codigo = new URLSearchParams(window.location.search).get("codigo");
     const elemento = id => document.getElementById(id);
+    let token = null;
 
     class ErroDaOficina extends Error {
+        constructor(mensagem, status) {
+            super(mensagem);
+            this.status = status;
+        }
+    }
+
+    async function corpoDaResposta(resposta) {
+        try {
+            return await resposta.json();
+        } catch (semCorpo) {
+            return {};
+        }
     }
 
     async function chamar(metodo, caminho) {
-        const resposta = await fetch(ROTA_DE_ACOMPANHAMENTO + encodeURIComponent(codigo) + caminho, {method: metodo});
-        const corpo = await resposta.json();
+        const resposta = await fetch(ROTA_DE_ACOMPANHAMENTO + encodeURIComponent(codigo) + caminho, {
+            method: metodo,
+            headers: {"Authorization": "Bearer " + token}
+        });
+        const corpo = await corpoDaResposta(resposta);
         if (!resposta.ok) {
-            throw new ErroDaOficina(corpo.mensagem);
+            throw new ErroDaOficina(corpo.mensagem ?? FALHA_INESPERADA, resposta.status);
         }
         return corpo;
+    }
+
+    async function autenticar(documento) {
+        const resposta = await fetch(ROTA_DE_AUTENTICACAO, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({documento})
+        });
+        if (resposta.status === ROTA_INEXISTENTE) {
+            throw new ErroDaOficina(SEM_AUTENTICACAO_NESTE_AMBIENTE, resposta.status);
+        }
+        const corpo = await corpoDaResposta(resposta);
+        if (!resposta.ok) {
+            throw new ErroDaOficina(corpo.mensagem ?? FALHA_INESPERADA, resposta.status);
+        }
+        return corpo.token;
+    }
+
+    function pedirIdentificacao(texto) {
+        token = null;
+        elemento("ordem").hidden = true;
+        elemento("identificacao").hidden = false;
+        mostrarMensagem(texto);
     }
 
     function mostrarMensagem(texto) {
@@ -116,8 +170,16 @@
         try {
             exibir(await chamar("GET", ""));
         } catch (erro) {
-            mostrarFalha(erro);
+            tratarFalha(erro);
         }
+    }
+
+    function tratarFalha(erro) {
+        if (erro instanceof ErroDaOficina && (erro.status === NAO_AUTORIZADO || erro.status === PROIBIDO)) {
+            pedirIdentificacao(SESSAO_ENCERRADA);
+            return;
+        }
+        mostrarFalha(erro);
     }
 
     async function responder(caminho, resultado) {
@@ -127,8 +189,10 @@
             exibir(acompanhamento);
             mostrarMensagem(resultado + " A situação agora é " + acompanhamento.status + ".");
         } catch (erro) {
-            mostrarFalha(erro);
-            await carregar();
+            tratarFalha(erro);
+            if (token) {
+                await carregar();
+            }
         } finally {
             bloquearBotoes(false);
         }
@@ -137,12 +201,27 @@
     elemento("aprovar").addEventListener("click", () => responder("/orcamento/aprovacao", "Orçamento aprovado."));
     elemento("recusar").addEventListener("click", () => responder("/orcamento/reprovacao", "Orçamento recusado."));
 
+    elemento("identificacao").addEventListener("submit", async evento => {
+        evento.preventDefault();
+        elemento("entrar").disabled = true;
+        try {
+            token = await autenticar(elemento("cpf").value.replace(/\D/g, ""));
+            elemento("identificacao").hidden = true;
+            mostrarMensagem("");
+            await carregar();
+        } catch (erro) {
+            mostrarFalha(erro);
+        } finally {
+            elemento("entrar").disabled = false;
+        }
+    });
+
     function iniciar() {
         if (!codigo) {
             mostrarMensagem(LINK_INCOMPLETO);
             return;
         }
-        carregar();
+        pedirIdentificacao("");
     }
 
     iniciar();

@@ -31,11 +31,11 @@ O vídeo da Fase 2 mostra o ambiente em execução na AWS: o provisionamento da 
 ## O que o sistema faz
 
 - **Ordem de Serviço** com máquina de estados (Recebida, Em diagnóstico, Aguardando aprovação, Em execução, Finalizada, Entregue, mais Cancelada, o sétimo status decidido no ADR-008), com mudança automática de status conforme as ações no sistema.
-- **Orçamento** gerado automaticamente a partir dos itens de serviço e de peça, enviado ao cliente por e-mail, e respondido pela **notificação externa de aprovação ou de recusa**: duas rotas públicas que quem está fora do sistema chama portando o código de acompanhamento, sem exigir login do cliente. O e-mail do orçamento leva o link de uma página pública de resposta, com os botões de aprovar e de recusar que chamam essas rotas.
+- **Orçamento** gerado automaticamente a partir dos itens de serviço e de peça, enviado ao cliente por e-mail, e respondido pela **notificação externa de aprovação ou de recusa**: duas rotas que o cliente chama portando o código de acompanhamento da OS e o JWT que ele obtém pelo CPF, sem conta nem senha (ADR-033). O e-mail do orçamento leva o link de uma página de resposta, que pede o CPF e mostra os botões de aprovar e de recusar que chamam essas rotas.
 - **CRUDs** de clientes, veículos, serviços e peças, este último com controle de estoque (reserva, baixa, entrada e consulta de peças abaixo do estoque mínimo).
 - **Atualização de status por e-mail:** o e-mail do orçamento leva o cliente à página de resposta, e o clique em aprovar ou em recusar muda o status da OS pela notificação externa. **A leitura adotada do requisito é esta**, e ela está fundamentada no ADR-026. Como complemento, toda transição de status envia ao cliente um e-mail com o status novo e o endereço de acompanhamento, que é a mesma página. O envio é atômico com a transição: se o e-mail não sai, a transição não acontece, porque falha visível é preferível a notificação perdida em silêncio. A transição que gera orçamento é notificada pelo e-mail do orçamento, que já carrega o status novo e o mesmo endereço, então cada transição produz exatamente um e-mail.
 - **Tempo médio de execução** dos serviços, calculado a partir dos timestamps das transições de status.
-- **Autenticação JWT** nas APIs administrativas e validação de dados sensíveis (documento e placa) como regra de domínio.
+- **Autenticação JWT** nas APIs administrativas, **autenticação do cliente pelo CPF**, por uma função serverless e o API Gateway (ADR-033, ADR-034, ADR-035), e validação de dados sensíveis (documento e placa) como regra de domínio.
 
 ### Status da OS: o nome no enunciado da fase e o identificador da API
 
@@ -59,7 +59,7 @@ A **listagem sem filtro** devolve a fila de atendimento nesta ordem de prioridad
 |---|---|---|
 | Java | 25, fixada em [`.sdkmanrc`](.sdkmanrc) (25.0.4) | a linguagem (ADR-001) |
 | Spring Boot | 4.1.0 | REST, validação, JPA, segurança com JWT e e-mail |
-| Maven | 3.9.9 | o build |
+| Maven | 3.9.16 na imagem ([`Dockerfile`](Dockerfile)), 3.9.9 testado na execução local | o build |
 | PostgreSQL | 18: `postgres:18-alpine` no compose, Amazon RDS na nuvem | o banco (ADR-002, ADR-031) |
 | Flyway | o da versão do Spring Boot | o schema, criado no boot |
 | springdoc-openapi | 3.1.0 | o Swagger, gerado do código |
@@ -116,7 +116,7 @@ O `seed` é um contêiner de tarefa única: espera o schema existir, carrega uma
 O que já vem carregado: **uma Ordem de Serviço em cada um dos sete status**, com o histórico completo de transições (insumo do tempo médio de execução), clientes PF e PJ, veículos nos dois formatos de placa, catálogo de serviços e peças com saldo e estoque mínimo.
 
 - Usuário administrativo de demonstração: login `admin`, senha `admin123`, apenas para o ambiente local de avaliação.
-- Segredo de assinatura do JWT: fixado no `application.yml` e no `docker-compose.yml`, **apenas para o ambiente local de avaliação**, para que o ambiente suba sem configuração externa. Como ele está versionado, qualquer pessoa com o repositório emite um token válido, então **este valor não serve a nenhum ambiente real**; lá ele entra pela variável `JWT_SEGREDO`.
+- Segredos de assinatura do JWT de funcionário e do JWT de cliente: fixados no `application.yml` e no `docker-compose.yml`, **apenas para o ambiente local de avaliação**, para que o ambiente suba sem configuração externa. Como eles estão versionados, qualquer pessoa com o repositório emite um token válido, então **estes valores não servem a nenhum ambiente real**; lá eles entram pelas variáveis `JWT_SEGREDO` e `JWT_SEGREDO_DO_CLIENTE`.
 - As Ordens de Serviço em estado **vivo** (recebida, em diagnóstico, aguardando aprovação, em execução) têm datas **relativas ao momento da carga**, de propósito: elas mantêm a ordem aguardando aprovação dentro da janela em que o lembrete é devido, em vez de o ambiente envelhecer junto com o arquivo. O disparo automático do lembrete **não faz parte do MVP** (ADR-008); o que o ambiente entrega é o estado que o torna devido. As **encerradas** mantêm data absoluta no passado, porque são histórico. As duas concluídas alimentam o tempo médio de execução; a cancelada não, porque nunca entrou em execução.
 - A carga acontece na **primeira subida**. Como o banco usa volume nomeado, subir de novo não recarrega, e o serviço `seed` detecta que já há dados e não faz nada. Para recomeçar do zero, `docker compose down -v && docker compose up --build`.
 
@@ -134,9 +134,9 @@ Com o ambiente de pé:
 
 As duas primeiras servem a especificação **gerada a partir do código**, e ela difere do contrato versionado em conteúdo, não em quantidade de rotas: a especificação gerada traz o título e a área de negócio de cada operação, mas **nenhuma delas tem descrição longa**; **não publica as respostas de erro nem o schema `Erro`**; não carrega as restrições de valor monetário (mínimo, teto e moeda única); **não traz o `info.description`**, que é onde moram as convenções de autorização e de erro de protocolo; expõe uma propriedade de validação de campo cruzado que o contrato não tem; e sai em OpenAPI 3.1.0 contra 3.0.3 do arquivo versionado. **O `openapi.yaml` é a fonte de verdade do contrato completo**, e é ele que deve ser lido para conhecer o contrato; o Swagger UI serve para experimentar as chamadas.
 
-A documentação, o login, as três rotas de acompanhamento do cliente, a página de resposta ao orçamento (`/acompanhamento.html`) e as duas sondas de saúde (`/actuator/health/liveness` e `/actuator/health/readiness`) são públicos: as de acompanhamento pelo ADR-007, a página pelo ADR-026, e as sondas porque o Kubernetes as consulta sem credencial. As sondas leem só o estado de disponibilidade da própria aplicação, sem consultar banco nem e-mail, então uma chamada anônima não gera trabalho fora dela. A raiz `/actuator/health` exige JWT, e nenhum outro endpoint do actuator é exposto. Todas as demais rotas **sob `/api/v1`** exigem JWT.
+A documentação, o login, a página de resposta ao orçamento (`/acompanhamento.html`) e as duas sondas de saúde (`/actuator/health/liveness` e `/actuator/health/readiness`) são públicos: a página pelo ADR-026, porque é estática e só pede o CPF, e as sondas porque o Kubernetes as consulta sem credencial. As sondas leem só o estado de disponibilidade da própria aplicação, sem consultar banco nem e-mail, então uma chamada anônima não gera trabalho fora dela. A raiz `/actuator/health` exige JWT, e nenhum outro endpoint do actuator é exposto. As três rotas de acompanhamento exigem o **JWT do cliente** (ADR-033), e todas as demais **sob `/api/v1`** exigem o **JWT de funcionário**.
 
-Para experimentar a superfície do cliente sem autenticar, use o código de acompanhamento da Ordem de Serviço que a carga deixa aguardando aprovação, `ACMP-e5a312adaec084e9ea783e0ff3f142a6`, ou abra a página de resposta dela em http://localhost:8080/acompanhamento.html?codigo=ACMP-e5a312adaec084e9ea783e0ff3f142a6.
+**A superfície do cliente fica na nuvem.** O JWT do cliente é emitido pela função de autenticação por CPF, que existe só no ambiente na AWS, atrás do API Gateway. No ambiente local a página de resposta abre, em http://localhost:8080/acompanhamento.html?codigo=ACMP-e5a312adaec084e9ea783e0ff3f142a6, a Ordem de Serviço que a carga deixa aguardando aprovação, e avisa que a identificação pelo CPF não está disponível ali; o ciclo da OS se percorre inteiro pelas rotas de funcionário até `AGUARDANDO_APROVACAO`, e a aprovação pelo cliente se demonstra pelo gateway, com os comandos do README do [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao#como-conferir).
 
 ## Autenticação
 
@@ -151,6 +151,8 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/clientes
 ```
 
 O token é HS256, com validade padrão de 60 minutos, assinado com o segredo de `oficina.jwt.segredo`. O segredo precisa ter no mínimo 32 bytes: abaixo disso a aplicação **não sobe**, e falha com a contagem de bytes na mensagem, em vez de quebrar no primeiro login.
+
+**O cliente** se identifica pelo CPF na função de autenticação, `POST /autenticacao` no API Gateway, e recebe um JWT de outro emissor, `oficina-mecanica-autenticacao`, conferido com outro segredo, o de `oficina.jwt.segredo-do-cliente` (variável `JWT_SEGREDO_DO_CLIENTE`). A aplicação escolhe o segredo pelo emissor do token (ADR-034). O token do cliente abre só as três rotas de acompanhamento, e só da Ordem de Serviço dele: a de outro cliente responde o mesmo 404 de um código inexistente. O de funcionário não abre essas três. Fora do que abre, cada um responde `403` com `{"codigo": "ACESSO_NEGADO", ...}`. Pelo gateway, as rotas do cliente passam antes pelo autorizador, e a recusa é dele: `401` sem o cabeçalho `Authorization`, e `403` com `{"message": "Forbidden"}` para qualquer token que ele não aceite, inclusive o de funcionário.
 
 ## Execução local sem Docker
 
@@ -184,7 +186,7 @@ O ambiente é provisionado por Terraform em três repositórios, e este publica 
 
 Para derrubar, a ordem inversa: autenticação, banco e cluster. **O que existe uma vez por conta, antes de tudo**, o bucket do estado e a role que as quatro pipelines assumem, está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply), e os comandos de subir, conferir e derrubar cada parte estão no README de cada repositório.
 
-A publicação desta aplicação lê do contrato o nome do cluster, o endereço e o nome do banco, e os ARNs de três segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; e o segredo de assinatura do JWT de funcionário, gerado na nuvem. Nenhum dos três está versionado.
+A publicação desta aplicação lê do contrato o nome do cluster, o endereço e o nome do banco, o endereço do gateway e os ARNs de quatro segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; o segredo de assinatura do JWT de funcionário, gerado na nuvem; e o do JWT de cliente, gerado pelo repositório da autenticação. Nenhum dos quatro está versionado.
 
 ## Deploy em Kubernetes
 
@@ -194,16 +196,16 @@ Com o cluster e o banco de pé e o `kubectl` apontando para o cluster (`aws eks 
 |---|---|---|
 | `oficina-app-deployment.yaml` | Deployment `oficina-app` | a API, com pedido e limite de CPU e memória, as sondas de inicialização, de prontidão e de vivacidade, e uma pausa de 10 segundos antes de desligar cada réplica, para nenhuma chamada cair numa réplica que está saindo |
 | `oficina-app-service.yaml` | Service `oficina-app` | `NodePort` fixo `30080`, a porta em que o balanceador interno alcança os nós (ADR-036); de fora da AWS, o acesso de quem opera é por `kubectl port-forward` |
-| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, fuso horário e log de acesso. O endereço do banco é a marca `ENDERECO_DO_BANCO`, trocada na publicação pelo endereço do RDS |
+| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, endereço da página de resposta que vai no e-mail, fuso horário e log de acesso. O endereço do banco é a marca `ENDERECO_DO_BANCO`, e o do gateway, `URL_DO_GATEWAY`, as duas trocadas na publicação |
 | `oficina-app-hpa.yaml` | HorizontalPodAutoscaler `oficina-app` | de 1 a 4 réplicas, pela CPU, com alvo de 70%. O Deployment não declara `replicas`, porque o HPA é o dono do número: um valor fixo no manifesto seria reposto a cada `kubectl apply`, desfazendo a escala |
 | `email-deployment.yaml` e `email-service.yaml` | Deployment e Service `email` | a caixa de e-mail do ambiente, com a mesma imagem do compose |
 | `seed-job.yaml` | Job `seed` | a carga dos dados de demonstração, pelo mesmo `seed/carrega.sh` do compose, contra o RDS |
 
-**Dois Secrets não estão em `k8s/`, de propósito:** o `banco`, com o nome do banco, o usuário e a senha mestre e a senha do papel `autenticacao`, e o `oficina-app`, com o segredo do JWT. Os dois são criados na publicação a partir do Secrets Manager, e nenhum valor deles fica versionado. O coletor de CPU e memória que o HPA consulta, o `metrics-server`, também não está aqui: é um complemento do cluster, criado pelo Terraform do repositório dele.
+**Dois Secrets não estão em `k8s/`, de propósito:** o `banco`, com o nome do banco, o usuário e a senha mestre e a senha do papel `autenticacao`, e o `oficina-app`, com os segredos do JWT de funcionário e do JWT de cliente. Os dois são criados na publicação a partir do Secrets Manager, e nenhum valor deles fica versionado. O coletor de CPU e memória que o HPA consulta, o `metrics-server`, também não está aqui: é um complemento do cluster, criado pelo Terraform do repositório dele.
 
 **A imagem.** O Deployment usa `ghcr.io/paulo-juchimiuk/oficina-mecanica-api:main`, que a pipeline publica a cada merge na `main` no GitHub Container Registry, num pacote público: os nós do cluster a puxam sem credencial. Publicado à mão, o manifesto leva a imagem do último merge na `main`; pela pipeline, ele leva a do próprio commit.
 
-**A publicação**, com os dois Secrets e o endereço do banco lidos da AWS:
+**A publicação**, com os dois Secrets, o endereço do banco e o do gateway lidos da AWS. A autenticação precisa estar de pé antes, porque a aplicação lê dela o segredo do token do cliente e o endereço do gateway:
 
 ```bash
 parametro() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
@@ -217,11 +219,13 @@ kubectl -n oficina create secret generic banco \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n oficina create secret generic oficina-app \
   --from-literal=JWT_SEGREDO="$(segredo "$(parametro /oficina/aplicacao/segredo-jwt-arn)")" \
+  --from-literal=JWT_SEGREDO_DO_CLIENTE="$(segredo "$(parametro /oficina/autenticacao/segredo-jwt-arn)")" \
   --dry-run=client -o yaml | kubectl apply -f -
 MANIFESTOS=$(mktemp -d)
 cp k8s/*.yaml "$MANIFESTOS"
 sed -i "s|ENDERECO_DO_BANCO|$(parametro /oficina/banco/endereco)|" \
   "$MANIFESTOS/oficina-app-configmap.yaml" "$MANIFESTOS/seed-job.yaml"
+sed -i "s|URL_DO_GATEWAY|$(parametro /oficina/gateway/url)|" "$MANIFESTOS/oficina-app-configmap.yaml"
 kubectl -n oficina delete job seed --ignore-not-found
 kubectl -n oficina create configmap seed --from-file=seed/ \
   --dry-run=client -o yaml | kubectl apply -f -
@@ -230,7 +234,7 @@ kubectl -n oficina rollout status deployment/oficina-app --timeout=300s
 kubectl -n oficina wait --for=condition=complete job/seed --timeout=300s
 ```
 
-O endereço do banco é trocado numa cópia dos manifestos, e não no arquivo versionado, porque ele depende da conta e da região em que o banco é criado. O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram 52 segundos do `apply` ao rollout concluído, com o schema criado no RDS.
+O endereço do banco e o do gateway são trocados numa cópia dos manifestos, e não no arquivo versionado: o do banco depende da conta e da região em que ele é criado, e o do gateway muda a cada subida. O Job é apagado antes do `apply` porque o modelo de Pod de um Job não pode mudar depois de criado; como a carga é idempotente (ADR-015), rodá-la de novo não altera nada, e ela só carrega com o banco vazio. O ConfigMap `seed` é gerado de `seed/` na hora, e não versionado em `k8s/`, para que o script e os dados tenham um dono só. A carga espera o schema, que o Flyway cria no boot da aplicação, então ela termina logo depois de a aplicação ficar pronta: na medição, foram 52 segundos do `apply` ao rollout concluído, com o schema criado no RDS.
 
 **Conferindo.** O `kubectl top` passa a responder até um minuto depois de a aplicação subir, que é o tempo de o `metrics-server` colher as primeiras amostras; antes disso ele devolve `error: Metrics API not available`, e basta repetir o comando.
 
@@ -249,7 +253,7 @@ kubectl -n oficina port-forward service/oficina-app 8080:8080
 kubectl -n oficina port-forward service/email 8025:8025
 ```
 
-Com os dois de pé, a API, o Swagger e a autenticação respondem nos mesmos endereços do ambiente de Compose, em `localhost:8080`, e a caixa de e-mail em `http://localhost:8025`; o link do e-mail do orçamento aponta para `localhost:8080` e abre pelo mesmo encaminhamento. As portas são as do Compose, então os dois ambientes não ficam de pé ao mesmo tempo na mesma máquina: `docker compose down` antes.
+Com os dois de pé, a API, o Swagger e a autenticação respondem nos mesmos endereços do ambiente de Compose, em `localhost:8080`, e a caixa de e-mail em `http://localhost:8025`; o link do e-mail do orçamento aponta para a página servida pelo API Gateway, que pede o CPF, e não para o encaminhamento. As portas são as do Compose, então os dois ambientes não ficam de pé ao mesmo tempo na mesma máquina: `docker compose down` antes.
 
 ```bash
 curl -s localhost:8080/actuator/health/readiness
@@ -296,9 +300,9 @@ Os passos do deploy, com o nome que aparece no log:
 
 1. **Credencial da AWS:** assume a role da pipeline por OIDC, com uma credencial que vale só durante o job.
 2. **kubectl na versão do cluster:** baixa o `kubectl` 1.35.9 e confere a soma dele contra a fixada no workflow.
-3. **Conferência do cluster:** lê o nome do cluster do parâmetro `/oficina/cluster/nome` e pergunta à AWS se ele existe. **Se o parâmetro ou o cluster não existem, escreve "Cluster não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job, confere os nós e lê o endereço do banco do parâmetro dele; **sem o banco, escreve "Banco de dados não encontrado: publicação pulada" e termina verde**. Qualquer outra situação, inclusive um erro de permissão ao ler o parâmetro, falha o job.
-4. **Segredos do banco e da aplicação:** lê do SSM o nome do banco e os ARNs, e do Secrets Manager as três senhas, mascara as três no log, e cria ou atualiza os Secrets `banco` e `oficina-app` no namespace.
-5. **Aplicação dos manifestos:** numa cópia dos manifestos, troca a tag `main` pela do commit e a marca `ENDERECO_DO_BANCO` pelo endereço do RDS, e confere as trocas antes de qualquer comando no cluster: a imagem, o endereço em cada um dos dois arquivos e nenhuma marca sobrando; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista.
+3. **Conferência do cluster:** lê o nome do cluster do parâmetro `/oficina/cluster/nome` e pergunta à AWS se ele existe. **Se o parâmetro ou o cluster não existem, escreve "Cluster não encontrado: publicação pulada" no resumo, os passos seguintes não rodam, e o job termina verde**, porque o ambiente só fica de pé enquanto é usado. Se existe e está ativo, gera um kubeconfig no diretório temporário do job, confere os nós e lê o endereço do banco do parâmetro dele; **sem o banco, escreve "Banco de dados não encontrado: publicação pulada" e termina verde**; o mesmo para a autenticação, lida pelo endereço do gateway, com "Autenticação não encontrada: publicação pulada". Qualquer outra situação, inclusive um erro de permissão ao ler o parâmetro, falha o job.
+4. **Segredos do banco e da aplicação:** lê do SSM o nome do banco e os ARNs, e do Secrets Manager as quatro senhas, mascara as quatro no log, e cria ou atualiza os Secrets `banco` e `oficina-app` no namespace.
+5. **Aplicação dos manifestos:** numa cópia dos manifestos, troca a tag `main` pela do commit, a marca `ENDERECO_DO_BANCO` pelo endereço do RDS e a `URL_DO_GATEWAY` pelo endereço do gateway, e confere as trocas antes de qualquer comando no cluster: a imagem, o endereço do banco em cada um dos dois arquivos, o do gateway no ConfigMap e nenhuma marca sobrando; depois apaga o Job da carga anterior, gera o ConfigMap `seed`, aplica a cópia e espera o rollout. Cada commit publicado vira uma revisão do Deployment com a imagem dele, que `kubectl -n oficina rollout history deployment/oficina-app` lista.
 6. **Deploy do banco de dados:** mostra no log o que o Flyway fez no RDS no boot da aplicação, as migrations aplicadas ou o aviso de que o schema já está em dia, e espera a carga de demonstração. Vem depois da aplicação dos manifestos porque o schema nasce no boot da aplicação e a carga espera por ele.
 7. **Conferência da aplicação:** abre um `port-forward` no próprio job e chama a sonda de prontidão.
 
@@ -308,8 +312,9 @@ Os passos do deploy, com o nome que aparece no log:
 
 1. **No `oficina-mecanica-infra-kubernetes`, Actions, "Infraestrutura", Run workflow, `apply`.** O tempo de cada `apply` está no README do repositório.
 2. **No `oficina-mecanica-infra-banco`, o mesmo botão, `apply`,** quando o primeiro terminar.
-3. **Aqui, Actions, "CI/CD", Run workflow.** Publica a aplicação no cluster, com o schema no RDS e a carga.
-4. **Ao fim do uso, o botão `destroy`, na ordem inversa:** primeiro o banco, depois o cluster. A conferência de que nada ficou cobrando está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#como-destruir).
+3. **No `oficina-mecanica-autenticacao`, o mesmo botão, `apply`,** quando o banco terminar. O resumo da execução mostra o endereço do gateway.
+4. **Aqui, Actions, "CI/CD", Run workflow.** Publica a aplicação no cluster, com o schema no RDS e a carga.
+5. **Ao fim do uso, o botão `destroy`, na ordem inversa:** primeiro a autenticação, depois o banco, depois o cluster. A conferência de que nada ficou cobrando está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#como-destruir).
 
 **Nunca dispare o "CI/CD" com um "Infraestrutura" rodando.** Cada workflow tem a sua fila, e as filas de repositórios diferentes não se enxergam: uma publicação no meio de um `apply` ou de um `destroy` encontra o ambiente pela metade.
 
@@ -444,6 +449,6 @@ A correspondência entre cada termo do negócio e seu identificador está no glo
 
 ## Decisões de arquitetura
 
-São **34**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. As decisões da Fase 3 nasceram de propostas registradas em [`docs/rfcs/`](docs/rfcs/): o [RFC-001](docs/rfcs/RFC-001-borda-na-aws.md), da borda na AWS, e o [RFC-002](docs/rfcs/RFC-002-banco-de-dados-gerenciado.md), do banco gerenciado, cada um com o ADR que originou.
+São **37**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. As decisões da Fase 3 nasceram de propostas registradas em [`docs/rfcs/`](docs/rfcs/): o [RFC-001](docs/rfcs/RFC-001-borda-na-aws.md), da borda na AWS, o [RFC-002](docs/rfcs/RFC-002-banco-de-dados-gerenciado.md), do banco gerenciado, e o [RFC-003](docs/rfcs/RFC-003-autenticacao-do-cliente-por-cpf.md), da autenticação do cliente por CPF, cada um com os ADRs que originou.
 
 **Os códigos `ADR-0xx` citados neste README, no contrato da API e nos testes referem-se a esse documento.**

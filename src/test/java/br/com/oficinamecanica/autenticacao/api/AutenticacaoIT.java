@@ -148,14 +148,23 @@ class AutenticacaoIT extends IntegracaoBase {
     }
 
     @Test
-    @DisplayName("deve declarar as tres rotas de acompanhamento como publicas tambem na especificacao gerada")
-    void deveDeclararAcompanhamentoComoPublicoNaEspecificacaoGerada() throws Exception {
+    @DisplayName("deve declarar as tres rotas de acompanhamento com o JWT do cliente tambem na especificacao gerada")
+    void deveDeclararAcompanhamentoComJwtDoClienteNaEspecificacaoGerada() throws Exception {
         String comCodigo = PREFIXO + "/acompanhamento/{codigoAcompanhamento}";
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['" + comCodigo + "'].get.security").isEmpty())
-                .andExpect(jsonPath("$.paths['" + comCodigo + "/orcamento/aprovacao'].post.security").isEmpty())
-                .andExpect(jsonPath("$.paths['" + comCodigo + "/orcamento/reprovacao'].post.security").isEmpty());
+                .andExpect(jsonPath("$.components.securitySchemes.jwtCliente.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['" + comCodigo + "'].get.security[0].jwtCliente").exists())
+                .andExpect(jsonPath("$.paths['" + comCodigo + "/orcamento/aprovacao'].post.security[0].jwtCliente").exists())
+                .andExpect(jsonPath("$.paths['" + comCodigo + "/orcamento/reprovacao'].post.security[0].jwtCliente").exists());
+    }
+
+    @Test
+    @DisplayName("deve declarar na especificacao gerada o servidor relativo, que vale no compose e atras do gateway em HTTPS")
+    void deveDeclararServidorRelativoNaEspecificacaoGerada() throws Exception {
+        mockMvc.perform(get("/v3/api-docs").header("X-Forwarded-Proto", "http"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.servers[0].url").value("/"));
     }
 
     @Test

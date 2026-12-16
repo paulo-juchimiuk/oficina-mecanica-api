@@ -1,6 +1,6 @@
 # Decisões de arquitetura (ADRs)
 
-São 34 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
+São 37 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
 
 ---
 
@@ -104,6 +104,8 @@ São 34 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento t�
 
 **Declarado:** o poder de **leitura** não expira no MVP, e o portador do código é tratado como o Cliente. É a premissa de qualquer link de rastreio. A caixa de e-mail é demonstração do ambiente, não feature.
 
+**Substituído pelo ADR-033 na Fase 3**, em que o cliente se identifica pelo CPF e o código de acompanhamento deixa de ser credencial. Este registro fica como histórico da decisão.
+
 ---
 
 ## ADR-008: Máquina de estados da OS e a métrica de tempo
@@ -141,6 +143,8 @@ São 34 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento t�
 **Porquê:** a disciplina dá "funções de autenticação" como exemplo de subdomínio Genérico e prescreve comprar solução de mercado para genéricos. Spring Security e JWT são essa solução.
 
 **Alternativa recusada:** contexto pleno com padrão formal de integração. Sem tradução de modelo entre contextos do mesmo processo e do mesmo dono, seria cerimônia sem conteúdo, e cada hora ali é hora tirada do núcleo.
+
+**Substituído pelo ADR-034 na Fase 3**, que acrescenta o JWT de cliente, de outro emissor, e o perfil como autoridade. A Autenticação continua Genérica. Este registro fica como histórico da decisão.
 
 ---
 
@@ -427,7 +431,7 @@ Os quatro pacotes de cada contexto já eram esses quatro círculos, e a direçã
 
 **Decisão:** as duas rotas públicas que já existem, de aprovação e de reprovação pelo código de acompanhamento, **são** a entrada da notificação externa. Nada novo se cria; o contrato e o README passam a chamá-las pelas palavras do enunciado.
 
-**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código, que é a credencial do cliente para responder (ADR-007 e ADR-022). O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
+**Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código, que é a credencial do cliente para responder (ADR-007 e ADR-022); desde o ADR-033, o código só identifica a OS, e quem responde é o cliente identificado pelo CPF, com o JWT dele. O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
 
 **Alternativa recusada:** um endpoint único com a decisão no corpo da requisição. Traria de volta a escrita de decisão como dado, contra o ADR-022, que é a razão de as transições serem disparadas por comando e não por escrita de status.
 
@@ -660,7 +664,8 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 | `/oficina/rede/sub-redes` | infra-kubernetes | autenticacao |
 | `/oficina/rede/sg-dos-nos` | infra-kubernetes | infra-banco |
 | `/oficina/cluster/nome` | infra-kubernetes | api |
-| `/oficina/balanceador/listener-arn`, `/oficina/balanceador/sg`, `/oficina/balanceador/target-group-arn` | infra-kubernetes | autenticacao |
+| `/oficina/balanceador/listener-arn`, `/oficina/balanceador/sg` | infra-kubernetes | autenticacao |
+| `/oficina/balanceador/target-group-arn` | infra-kubernetes | a conferência da saúde dos nós, no README do cluster |
 | `/oficina/aplicacao/segredo-jwt-arn` | infra-kubernetes | api |
 | `/oficina/banco/endereco`, `/oficina/banco/nome` | infra-banco | api, autenticacao |
 | `/oficina/banco/porta`, `/oficina/banco/sg` | infra-banco | autenticacao |
@@ -726,12 +731,12 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Decisão:** cada um dos quatro repositórios tem a própria pipeline no GitHub Actions, em runner hospedado pelo GitHub, e todas entram na AWS **por OIDC**, assumindo a mesma role `oficina-github-actions`. Este ADR substitui o ADR-029, e o que dele continua valendo está reafirmado abaixo.
 
-**Nos dois repositórios de infraestrutura**, dois workflows:
+**Nos três repositórios com Terraform**, o do cluster, o do banco e o da autenticação, dois workflows:
 
-- **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
+- **"CI"** (`ci.yml`): em todo pull request para `main` ou `homologacao`, a **conferência** do Terraform sem credencial e sem estado, com `init -backend=false`, `fmt -check` e `validate`, e, no da autenticação, antes dela, os testes e o pacote da função. Em todo push nessas duas branches, que é o merge de um pull request, a **publicação**: assume a role no ambiente da branch (ADR-037), pergunta à AWS se o pré-requisito existe e, se existe, roda o `plan` e aplica o plano salvo. Se não existe, escreve "Publicação pulada: o ambiente está derrubado." no resumo da execução e termina verde.
 - **"Infraestrutura"** (`infra.yml`): só pelo botão, com a escolha entre `apply` e `destroy`, sobre o mesmo estado que o terminal usa.
 
-**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, ou sem o banco, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
+**Na aplicação**, o **"CI/CD"** (`ci-cd.yml`) faz o build, os testes e a cobertura em todo push e pull request; em push na `main` ou na `homologacao`, publica a imagem no GitHub Container Registry e publica a aplicação no cluster, com o pré-requisito conferido da mesma forma: sem o cluster, sem o banco ou sem a autenticação, escreve que a publicação foi pulada e termina verde, e qualquer outro erro da consulta falha o job.
 
 **O ambiente sobe numa ordem, e desce na inversa.** Sobe o cluster, pelo botão do repositório dele; depois o banco, pelo botão do dele; depois a autenticação e o API Gateway; e por último a aplicação, pelo botão ou por um merge. Desce a autenticação, depois o banco, depois o cluster. A ordem é a das dependências do contrato do ADR-030: quem lê um parâmetro sobe depois de quem o escreve.
 
@@ -739,8 +744,8 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 
 **Fundamento técnico:**
 
-- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, e o parâmetro do endereço do banco. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
-- **A publicação da aplicação monta os Secrets na hora.** O passo "Segredos do banco e da aplicação" lê do SSM os ARNs, do Secrets Manager a senha mestre do banco, a senha do papel `autenticacao` e o segredo do JWT de funcionário, mascara os três no log e cria os Secrets `banco` e `oficina-app` no namespace. O endereço do banco entra no ConfigMap e no Job da carga numa cópia dos manifestos, como a imagem do commit já entrava. Nenhum segredo fica versionado nos manifestos, e nenhum valor muda de nome entre uma subida e outra.
+- **O pré-requisito de cada repositório é o que ele lê do contrato.** O do cluster e o do banco é a rede, procurada pela etiqueta `Name=oficina` da VPC; o da autenticação é o listener do balanceador e o endereço do banco; o da aplicação é o cluster que o parâmetro `/oficina/cluster/nome` aponta, ativo, o parâmetro do endereço do banco e, desde a autenticação por CPF (ADR-033), o do endereço do gateway. Só a ausência do parâmetro ou do cluster pula a publicação; um erro de permissão ou de limite da AWS falha o job, para não passar por ambiente derrubado. Isso faz um merge no repositório do cluster atualizar o cluster de pé, mas nunca criá-lo do zero, porque sem a VPC a publicação pula; criar do zero é o botão. No banco, com a rede de pé, um merge cria ou atualiza o banco.
+- **A publicação da aplicação monta os Secrets na hora.** O passo "Segredos do banco e da aplicação" lê do SSM os ARNs, do Secrets Manager a senha mestre do banco, a senha do papel `autenticacao` e os segredos do JWT de funcionário e do JWT de cliente, mascara todos no log e cria os Secrets `banco` e `oficina-app` no namespace. O endereço do banco entra no ConfigMap e no Job da carga, e o do gateway no ConfigMap, para o link do e-mail, numa cópia dos manifestos, como a imagem do commit já entrava. Nenhum segredo fica versionado nos manifestos, e nenhum valor muda de nome entre uma subida e outra.
 - **O passo "Deploy do banco de dados" mostra o Flyway aplicando as migrations no RDS** e espera a carga de demonstração. O banco é provisionado pelo Terraform, no repositório do banco; a pipeline da aplicação é dona do schema e dos dados.
 - **A política de confiança da role aceita oito assuntos**, um por repositório e por ambiente, no formato que o GitHub emite para os repositórios criados depois de 15/07/2026, com os IDs do dono e do repositório: `repo:<dono>@<id>/<repositório>@<id>:environment:<ambiente>`. Todo job que assume a role declara o ambiente da branch, e o ambiente só aceita a própria branch (ADR-037), então a cadeia é branch, ambiente, role. Um pull request não alcança a role por três caminhos independentes: o job de conferência não declara ambiente nem pede o token, o GitHub não entrega o token a pull request vindo de fork, e o ambiente recusa uma branch que não é a dele.
 - **`AdministratorAccess`, como no ADR-029.** Os quatro repositórios criam rede, IAM, cluster, banco, função e gateway; uma política sob medida teria centenas de linhas e quebraria a cada recurso novo. O que restringe a role é quem pode assumi-la. Uma role por repositório repetiria a mesma política quatro vezes, com o mesmo alcance.
@@ -758,6 +763,96 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Secrets do Kubernetes criados pelo Terraform do cluster:** o Terraform do cluster não lê o banco, que sobe depois dele, e a senha mestre passaria pelo estado.
 
 **Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e o README da aplicação diz isso. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de derrubar o ambiente é um deploy de verdade.
+
+---
+
+## ADR-033: O cliente se identifica pelo CPF, e o código de acompanhamento deixa de ser credencial
+
+**Decisão:** o cliente da oficina se identifica pelo **CPF**, ou pelo CNPJ quando é pessoa jurídica, na rota `POST /autenticacao` do API Gateway, atendida pela função serverless do ADR-035, e recebe um JWT de cliente (ADR-034). **As três rotas do cliente**, a consulta do acompanhamento, a aprovação e a recusa do orçamento, passam a exigir esse token, conferido duas vezes: no gateway, pelo autorizador, antes de a chamada chegar à aplicação; e na aplicação, que confere a assinatura de novo e exige que a Ordem de Serviço do código seja do cliente do token. **O código de acompanhamento continua sendo o identificador da OS** na URL e no link do e-mail, mas deixa de ser credencial: sem o token do titular, ele não abre nada. Uma OS de outro cliente responde o mesmo 404 de um código que não existe, e a resposta nunca distingue "não existe" de "não é seu". A página de resposta ao orçamento, `acompanhamento.html`, continua pública, porque é um arquivo estático sem dado nenhum: ela pede o CPF, obtém o token na mesma origem, pelo gateway, guarda-o só na memória da aba e o envia nas três chamadas. O link do e-mail passa a apontar para a página servida pelo gateway. Este ADR substitui o ADR-007.
+
+**Fundamento de negócio:** a consulta mostra o orçamento, com os valores, e a aprovação libera peças e mão de obra. Com o código como credencial, qualquer pessoa que recebesse o link do e-mail encaminhado podia aprovar o serviço no lugar do dono do carro. Agora só o titular da OS vê e responde, e o cliente continua sem conta nem senha: o CPF que ele já deu no balcão é a identificação.
+
+**Fundamento técnico:**
+
+- **"Rotas sensíveis" é leitura, e a leitura é esta:** o enunciado pede autenticação por CPF para acessar as rotas sensíveis da aplicação e não as enumera. As sensíveis são as que o cliente alcança, porque eram as que qualquer portador do link acionava. As 36 rotas de funcionário já exigiam o JWT de funcionário, e nenhuma fonte manda o cliente operá-las.
+- **O gateway barra antes, e a aplicação confere de novo.** A disciplina de API Gateway apresenta a autenticação na borda como o controle que impede a chamada não autorizada de chegar ao serviço. A aplicação valida de novo porque precisa do `sub` do token para saber de quem é a OS, e porque o acesso do operador pelo `port-forward` não passa pelo gateway.
+- **O 404 uniforme continua, agora para "não é seu".** A titularidade é conferida na mesma busca que encontra a OS pelo código, inclusive na versão com trava da aprovação, então a OS de outro cliente cai no mesmo `AcompanhamentoNaoEncontradoException` do código inexistente, com o mesmo corpo.
+- **O CNPJ é aceito**, com o dígito verificador de CNPJ, porque o cadastro aceita pessoa física e jurídica (ADR-006) e dois clientes da carga de demonstração são empresas. Recusá-los seria uma regra que nenhuma fonte pede, e tiraria deles o acesso que a Fase 2 dava.
+- **O cliente inativo não recebe token** (`403` na função). O que ele já tinha recebido vale até expirar, em 60 minutos.
+
+**O alcance sobre três ADRs que continuam vigentes:** o ADR-022 continua, e a aprovação e a recusa seguem sendo comandos; o que muda é quem pode chamá-los. O ADR-026 continua, e a página de resposta e o aviso por e-mail seguem como estão; o que muda é que a página pede o CPF antes de mostrar o orçamento. O ADR-025 continua: o controller entrega ao caso de uso o documento do token, e é o caso de uso que confere a titularidade, pela porta `Clientes`, sem framework no anel da aplicação.
+
+**O que continua do ADR-007, que este substitui:** o código de acompanhamento como identificador opaco de 128 bits, comparado por igualdade exata, com 404 uniforme; o poder de aprovar e de reprovar expirando pela máquina de estados, porque só existe com a OS em Aguardando aprovação; e a caixa de e-mail do ambiente local, sem provedor externo nem credencial.
+
+**Porquê:** é a autenticação que o enunciado pede, na borda e no lugar que conhece a OS, sem tirar do cliente a simplicidade do link do e-mail.
+
+**Alternativas recusadas:**
+
+- **Manter a página e as rotas sem CPF:** deixaria a autenticação por CPF sem nenhuma rota para proteger.
+- **Só no gateway:** a aplicação confiaria num cabeçalho e ficaria aberta pelo `port-forward`, e não saberia de quem é a OS.
+- **Só na aplicação:** o gateway viraria um roteador, sem o controle de borda que a disciplina ensina.
+- **O token na URL do e-mail:** um link encaminhado voltaria a ser credencial.
+- **403 para a OS de outro cliente:** mais informativo, e por isso mesmo diria a quem tenta códigos que a OS existe.
+
+**Consequência aceita:** o link do e-mail sozinho não abre mais o orçamento. Recarregar a página pede o CPF de novo, porque o token não é gravado no navegador. **No ambiente local, pelo `docker compose`, a página não consegue identificar o cliente**, porque a função de autenticação e o gateway só existem na nuvem: a página diz isso, o fluxo do cliente vai até `AGUARDANDO_APROVACAO` pelas rotas de funcionário, e a aprovação pelo cliente se demonstra no ambiente na nuvem. Um emissor de token local seria superfície nova sem item que a peça.
+
+---
+
+## ADR-034: Dois emissores de JWT, cada um com o próprio segredo
+
+**Decisão:** a aplicação aceita tokens de **dois emissores**, cada um conferido com o próprio segredo. O de funcionário continua sendo emitido pela própria aplicação, no login, com `iss` igual a `oficina-mecanica-api`. O de cliente é emitido pela função de autenticação, com `iss` igual a `oficina-mecanica-autenticacao`, `sub` igual ao documento, `perfil` igual a `CLIENTE` e validade de 60 minutos, assinado com um segredo que o repositório da autenticação gera e guarda no Secrets Manager. A aplicação lê o `iss` do token, escolhe o decodificador daquele emissor (`JwtIssuerAuthenticationManagerResolver`, do Spring Security), e cada decodificador confere a assinatura HS256 com o segredo dele, o emissor e a validade. O claim `perfil` vira a autoridade do token: as rotas do cliente exigem o perfil `CLIENTE`, e todas as outras exigem um token autenticado que **não** seja de cliente. Token de perfil sem acesso responde `403` com o corpo de erro da API, `ACESSO_NEGADO`. A Autenticação continua sendo um subdomínio Genérico, como o ADR-009 decidiu; este ADR o substitui porque ele declarava um perfil só e um token só.
+
+**Fundamento de negócio:** funcionário e cliente são públicos diferentes, com acessos diferentes. O cliente vê e responde a própria OS; o funcionário opera a oficina. Um token não pode abrir a porta do outro.
+
+**Fundamento técnico:**
+
+- **Um segredo por emissor.** Com um segredo só, quem tivesse o da função poderia assinar um token de funcionário, e a função roda fora do cluster, em outro repositório, com outra role. Separados, e com cada decodificador conferindo também o perfil (o do cliente só aceita `CLIENTE`; o da aplicação recusa `CLIENTE` e o token sem perfil), o segredo da função só assina tokens que abrem as três rotas do cliente, e o da aplicação continua sem sair dela.
+- **O emissor escolhe o decodificador, e o decodificador confere o emissor.** Um token assinado com o segredo do cliente mas declarando o emissor da aplicação vai para o decodificador da aplicação e falha na assinatura; o contrário também. Os testes de integração cobrem os dois casos, o token sem assinatura válida e o de perfil trocado, nos dois emissores.
+- **O gateway guarda a resposta do autorizador por até 300 segundos** para o mesmo cabeçalho `Authorization`, e a aplicação confere assinatura, emissor, perfil e validade a cada chamada. Um token que vence nesse intervalo passa pelo gateway e é recusado pela aplicação com `401`, passada a tolerância de relógio padrão do Spring Security, de 60 segundos.
+- **HS256, como o JWT de funcionário já era.** O autorizador JWT nativo do HTTP API aceita só algoritmos RSA e exige um endereço de chaves públicas do emissor, o que obrigaria a função a publicar chaves e a aplicação a validar outro esquema. O autorizador por função (ADR-035) confere HS256 com o mesmo segredo.
+- **O perfil como autoridade** é o que o Spring Security já sabe ler (`JwtGrantedAuthoritiesConverter`, com o claim `perfil` e o prefixo `PERFIL_`), sem código de autorização espalhado pelos controllers.
+
+**Porquê:** dois públicos, duas chaves, e uma regra de acesso por perfil que cabe na configuração de segurança.
+
+**Alternativas recusadas:**
+
+- **Um segredo compartilhado:** a função poderia forjar o token de funcionário.
+- **RSA com chaves públicas publicadas:** um serviço a mais para a função, e um segundo esquema de validação na aplicação.
+- **Amazon Cognito:** emitiria o token no lugar da função, e a função de autenticação que o enunciado pede deixaria de emitir o token.
+
+**Consequência aceita:** são dois segredos a guardar e a trocar. O do cliente chega à aplicação pela publicação, lido do Secrets Manager (ADR-032), e no ambiente local fica um valor fixo de avaliação, público como o do JWT de funcionário.
+
+---
+
+## ADR-035: A função de autenticação em Java, na AWS Lambda
+
+**Decisão:** a autenticação do cliente é uma **função na AWS Lambda em Java 25**, no runtime `java25`, num repositório próprio, `oficina-mecanica-autenticacao`, empacotada pelo Maven num jar com as dependências, com 2048 MB e **SnapStart** sobre a versão publicada, invocada pelo gateway por um alias. O mesmo pacote tem duas entradas: a função de autenticação, que atende `POST /autenticacao`, e o autorizador do gateway, que confere o token nas rotas do cliente. **A função lê o banco**: consulta `select ativo from cliente where documento = ?` com o papel `autenticacao`, que só tem `SELECT` na tabela `cliente`, com conexão cifrada, e roda dentro da VPC, nas sub-redes privadas, ao lado do banco. As senhas, a do papel e a do segredo do token, vêm do Secrets Manager, lidas na primeira chamada e guardadas na instância, por um endpoint de VPC, porque uma função dentro da VPC não tem saída para a internet. O autorizador roda fora da VPC, porque só confere assinatura. Cada chamada grava uma linha JSON com o `requestId` do gateway e o documento mascarado. **O aviso por e-mail continua na aplicação.**
+
+**Fundamento de negócio:** a autenticação do cliente é chamada poucas vezes, quando ele abre o link do orçamento. Uma função cobra por chamada e não ocupa os nós do cluster, que ficam para a aplicação.
+
+**Fundamento técnico:**
+
+- **Java, a linguagem da solução (ADR-001).** A disciplina de serverless demonstra funções em Java, e uma segunda linguagem num repositório da oficina não traria nada que o requisito peça.
+- **Pacote zip, e não imagem de contêiner:** a aula desaconselha a imagem para funções, porque *"gasta mais memória, mais vCPU"* para o mesmo trabalho.
+- **SnapStart contra a partida a frio do Java.** A Lambda restaura a função de um retrato tirado depois da inicialização, sem custo adicional para Java. Por isso nada que precise ser único por instância nasce na inicialização: a conexão com o banco abre a cada chamada, e os segredos são lidos na primeira chamada, e não no retrato.
+- **2048 MB, medido.** A CPU da Lambda cresce com a memória, e a primeira chamada de cada ambiente restaurado paga o carregamento do SDK da AWS e a abertura do TLS. O gateway HTTP API espera o autorizador por 10 segundos, limite que não se aumenta (docs.aws.amazon.com, http-api-quotas). Medido na nuvem: com 512 MB, essa primeira chamada levou 10,9 s no autorizador, e o gateway respondeu 500; com 2048 MB, 3,0 s no autorizador e 4,0 s na autenticação, e as seguintes, milissegundos. O custo por GB-s continua em centavos por sessão de uso.
+- **Pela letra do enunciado, a função consulta a base de dados**, e não a API da aplicação: chamar a aplicação desviaria da letra e faria a autenticação depender de a aplicação estar de pé. O papel só de leitura limita o que a função pode fazer no banco ao que ela precisa.
+- **O documento é validado antes de qualquer consulta**, com o mesmo algoritmo do `Documento` da aplicação, copiado, porque os dois repositórios não compartilham biblioteca.
+- **O endpoint de VPC do Secrets Manager**, numa sub-rede privada, com DNS privado, é o caminho da função até os segredos sem NAT.
+
+**Porquê:** a menor peça que faz o que o enunciado pede, na linguagem da solução, perto do banco que ela lê.
+
+**Alternativas recusadas:**
+
+- **Node ou Python:** partida a frio menor, mas uma segunda linguagem na solução.
+- **Imagem de contêiner na Lambda:** mais memória e mais CPU, pela aula.
+- **AWS SAM:** gera CloudFormation, e o enunciado pede Terraform.
+- **A função chamar a API da aplicação:** desvia da letra e cria dependência entre as duas.
+- **Autenticação do banco por IAM:** exige de 300 a 1000 MiB a mais de memória na instância (ADR-031).
+- **RDS Proxy:** cobra pela CPU da instância, com mínimo de duas, para uma função chamada poucas vezes por sessão.
+- **Uma segunda função para os avisos por e-mail:** o enunciado fala em serverless para notificações no desafio, mas os requisitos obrigatórios pedem a função só para a autenticação. O aviso é atômico com a transição de status (ADR-023), e tirá-lo da aplicação quebraria essa atomicidade ou exigiria uma fila.
+
+**Consequência aceita:** a função dentro da VPC deixa interfaces de rede que a AWS libera de alguns minutos a mais de vinte depois de a função sair, e a destruição do repositório espera por elas; o tempo medido está no README dele. A primeira chamada depois de uma publicação restaura o retrato e é mais lenta que as seguintes.
 
 ---
 
