@@ -134,7 +134,7 @@ jobs:
           }
           pular() {
             echo "existe=false" >> "$GITHUB_OUTPUT"
-            echo "$1 não encontrado: publicação pulada" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "$1: publicação pulada" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           }
           falhar() {
@@ -142,14 +142,14 @@ jobs:
             exit 1
           }
           if ! CLUSTER=$(ler /oficina/cluster/nome); then
-            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Cluster"; fi
+            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Cluster não encontrado"; fi
             falhar
           fi
           set +e
           STATUS=$(aws eks describe-cluster --name "$CLUSTER" --region "$REGIAO" --query cluster.status --output text 2> "$RUNNER_TEMP/erro")
           CODIGO=$?
           set -e
-          if [ "$CODIGO" -ne 0 ] && grep -q ResourceNotFoundException "$RUNNER_TEMP/erro"; then pular "Cluster $CLUSTER"; fi
+          if [ "$CODIGO" -ne 0 ] && grep -q ResourceNotFoundException "$RUNNER_TEMP/erro"; then pular "Cluster não encontrado"; fi
           if [ "$CODIGO" -ne 0 ]; then falhar; fi
           if [ "$STATUS" != ACTIVE ]; then
             echo "Cluster $CLUSTER em $STATUS: publicação recusada" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -159,10 +159,15 @@ jobs:
           echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
           KUBECONFIG="$RUNNER_TEMP/kubeconfig" kubectl get nodes
           if ! ENDERECO=$(ler /oficina/banco/endereco); then
-            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Banco de dados"; fi
+            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Banco de dados não encontrado"; fi
             falhar
           fi
           echo "ENDERECO_DO_BANCO=$ENDERECO" >> "$GITHUB_ENV"
+          if ! GATEWAY=$(ler /oficina/gateway/url); then
+            if grep -q ParameterNotFound "$RUNNER_TEMP/erro"; then pular "Autenticação não encontrada"; fi
+            falhar
+          fi
+          echo "URL_DO_GATEWAY=$GATEWAY" >> "$GITHUB_ENV"
           echo "existe=true" >> "$GITHUB_OUTPUT"
 
       - name: Segredos do banco e da aplicação
@@ -174,12 +179,14 @@ jobs:
           ARN_MESTRE=$(parametro /oficina/banco/segredo-mestre-arn)
           ARN_AUTENTICACAO=$(parametro /oficina/banco/segredo-autenticacao-arn)
           ARN_JWT=$(parametro /oficina/aplicacao/segredo-jwt-arn)
+          ARN_JWT_DO_CLIENTE=$(parametro /oficina/autenticacao/segredo-jwt-arn)
           MESTRE=$(segredo "$ARN_MESTRE")
           USUARIO=$(jq -r .username <<< "$MESTRE")
           SENHA=$(jq -r .password <<< "$MESTRE")
           AUTENTICACAO=$(segredo "$ARN_AUTENTICACAO")
           JWT=$(segredo "$ARN_JWT")
-          for valor in "$SENHA" "$AUTENTICACAO" "$JWT"; do echo "::add-mask::$valor"; done
+          JWT_DO_CLIENTE=$(segredo "$ARN_JWT_DO_CLIENTE")
+          for valor in "$SENHA" "$AUTENTICACAO" "$JWT" "$JWT_DO_CLIENTE"; do echo "::add-mask::$valor"; done
           kubectl -n "$NAMESPACE" create secret generic banco \
             --from-literal=POSTGRES_DB="$NOME" \
             --from-literal=POSTGRES_USER="$USUARIO" \
@@ -188,6 +195,7 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
           kubectl -n "$NAMESPACE" create secret generic oficina-app \
             --from-literal=JWT_SEGREDO="$JWT" \
+            --from-literal=JWT_SEGREDO_DO_CLIENTE="$JWT_DO_CLIENTE" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Aplicação dos manifestos
@@ -200,7 +208,10 @@ jobs:
           sed -i "s|ENDERECO_DO_BANCO|$ENDERECO_DO_BANCO|" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml" "$RUNNER_TEMP/k8s/seed-job.yaml"
           grep -F "$ENDERECO_DO_BANCO" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml"
           grep -F "$ENDERECO_DO_BANCO" "$RUNNER_TEMP/k8s/seed-job.yaml"
-          if grep -rl ENDERECO_DO_BANCO "$RUNNER_TEMP/k8s"; then exit 1; fi
+          test -n "$URL_DO_GATEWAY"
+          sed -i "s|URL_DO_GATEWAY|$URL_DO_GATEWAY|" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml"
+          grep -F "$URL_DO_GATEWAY/acompanhamento.html" "$RUNNER_TEMP/k8s/oficina-app-configmap.yaml"
+          if grep -rlE 'ENDERECO_DO_BANCO|URL_DO_GATEWAY' "$RUNNER_TEMP/k8s"; then exit 1; fi
           kubectl -n "$NAMESPACE" delete job seed --ignore-not-found
           kubectl -n "$NAMESPACE" create configmap seed --from-file=seed/ --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f "$RUNNER_TEMP/k8s/"
