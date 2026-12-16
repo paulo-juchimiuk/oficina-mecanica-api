@@ -55,6 +55,7 @@ oficina:
 
   jwt:
     segredo: ${JWT_SEGREDO:trocar-este-segredo-local-de-32-bytes-ou-mais}
+    segredo-do-cliente: ${JWT_SEGREDO_DO_CLIENTE:trocar-este-segredo-local-do-cliente-de-32-bytes}
     validade-em-minutos: ${JWT_VALIDADE_EM_MINUTOS:60}
 
 logging:

@@ -17,10 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@DisplayName("Superficie publica de acompanhamento, sem JWT")
+@DisplayName("Superficie do cliente, com o JWT do cliente")
 class AcompanhamentoIT extends IntegracaoBase {
 
     private static final String DOCUMENTO = "10433218100";
+    private static final String DOCUMENTO_DE_OUTRO_CLIENTE = "96001338914";
     private static final int QUANTIDADE_DE_PECAS = 2;
     private static final int SALDO_INICIAL = 10;
 
@@ -54,11 +55,11 @@ class AcompanhamentoIT extends IntegracaoBase {
     }
 
     @Test
-    @DisplayName("deve consultar o progresso sem token, com o veiculo e o orcamento discriminado")
-    void deveConsultarSemToken() throws Exception {
+    @DisplayName("deve consultar o progresso com o token do cliente, com o veiculo e o orcamento discriminado")
+    void deveConsultarComOTokenDoCliente() throws Exception {
         String codigo = codigoDeOrdemAguardandoAprovacao();
 
-        mockMvc.perform(get(PREFIXO + "/acompanhamento/" + codigo))
+        consultar(codigo, tokenDoCliente(DOCUMENTO))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("AGUARDANDO_APROVACAO"))
                 .andExpect(jsonPath("$.veiculo").value("Volkswagen Gol ABC1D23"))
@@ -80,7 +81,7 @@ class AcompanhamentoIT extends IntegracaoBase {
     void naoDeveExporORascunhoNaoEnviado() throws Exception {
         String codigo = codigoDeOrdemComRascunho();
 
-        mockMvc.perform(get(PREFIXO + "/acompanhamento/" + codigo))
+        consultar(codigo, tokenDoCliente(DOCUMENTO))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("EM_DIAGNOSTICO"))
                 .andExpect(jsonPath("$.orcamentoMaisRecente").value(nullValue()));
@@ -91,11 +92,11 @@ class AcompanhamentoIT extends IntegracaoBase {
     void deveResponder404Uniforme() throws Exception {
         String inexistente = "ACMP-" + "0".repeat(32);
 
-        String corpoDoInexistente = mockMvc.perform(get(PREFIXO + "/acompanhamento/" + inexistente))
+        String corpoDoInexistente = consultar(inexistente, tokenDoCliente(DOCUMENTO))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn().getResponse().getContentAsString();
-        String corpoDoMalformado = mockMvc.perform(get(PREFIXO + "/acompanhamento/nao-e-um-codigo"))
+        String corpoDoMalformado = consultar("nao-e-um-codigo", tokenDoCliente(DOCUMENTO))
                 .andExpect(status().isNotFound())
                 .andReturn().getResponse().getContentAsString();
 
@@ -104,7 +105,7 @@ class AcompanhamentoIT extends IntegracaoBase {
     }
 
     @Test
-    @DisplayName("deve aprovar sem token, levar a OS a Em execucao e reservar as pecas da versao aprovada")
+    @DisplayName("deve aprovar com o token do cliente, levar a OS a Em execucao e reservar as pecas da versao aprovada")
     void deveAprovarEReservarAsPecas() throws Exception {
         String codigo = codigoDeOrdemAguardandoAprovacao();
 
@@ -168,7 +169,7 @@ class AcompanhamentoIT extends IntegracaoBase {
     }
 
     @Test
-    @DisplayName("deve servir sem token a pagina de resposta ao orcamento, com os botoes que chamam a aprovacao e a recusa")
+    @DisplayName("deve servir sem token a pagina de resposta ao orcamento, que pede o CPF antes de chamar as rotas do cliente")
     void deveServirAPaginaDeRespostaSemToken() throws Exception {
         String pagina = mockMvc.perform(get("/acompanhamento.html"))
                 .andExpect(status().isOk())
@@ -180,15 +181,102 @@ class AcompanhamentoIT extends IntegracaoBase {
                 .contains("Recusar orçamento")
                 .contains(PREFIXO + "/acompanhamento/")
                 .contains("/orcamento/aprovacao")
-                .contains("/orcamento/reprovacao");
+                .contains("/orcamento/reprovacao")
+                .contains("CPF")
+                .contains("/autenticacao")
+                .contains("Authorization");
+    }
+
+    @Test
+    @DisplayName("deve responder 401 sem token, porque o codigo de acompanhamento deixou de ser credencial")
+    void deveResponder401SemToken() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+
+        mockMvc.perform(get(PREFIXO + "/acompanhamento/" + codigo))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("NAO_AUTORIZADO"));
+        mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 404 uniforme para a OS de outro cliente, e nao aprovar")
+    void deveResponder404ParaOrdemDeOutroCliente() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+        String deOutroCliente = tokenDoCliente(DOCUMENTO_DE_OUTRO_CLIENTE);
+        String corpoDoInexistente = consultar("ACMP-" + "0".repeat(32), deOutroCliente)
+                .andReturn().getResponse().getContentAsString();
+
+        String corpoDaDeOutro = consultar(codigo, deOutroCliente)
+                .andExpect(status().isNotFound())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao")
+                        .header("Authorization", "Bearer " + deOutroCliente))
+                .andExpect(status().isNotFound());
+
+        assertThat(corpoDaDeOutro).isEqualTo(corpoDoInexistente);
+        consultar(codigo, tokenDoCliente(DOCUMENTO)).andExpect(jsonPath("$.status").value("AGUARDANDO_APROVACAO"));
+    }
+
+    @Test
+    @DisplayName("deve responder 403 ao token de funcionario nas rotas do cliente")
+    void deveResponder403AoTokenDeFuncionario() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+
+        consultar(codigo, token)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
+    }
+
+    @Test
+    @DisplayName("deve responder 403 ao token do cliente nas rotas administrativas")
+    void deveResponder403AoClienteNasRotasAdministrativas() throws Exception {
+        mockMvc.perform(get(PREFIXO + "/clientes").header("Authorization", "Bearer " + tokenDoCliente(DOCUMENTO)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token do emissor do cliente assinado com outro segredo")
+    void deveResponder401ATokenDeOutroSegredo() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+        String forjado = tokenAssinado(EMISSOR_DA_AUTENTICACAO, DOCUMENTO, PERFIL_CLIENTE,
+                "outro-segredo-qualquer-com-mais-de-trinta-e-dois-bytes");
+
+        consultar(codigo, forjado).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token assinado com o segredo do cliente, mas declarando o emissor da aplicacao")
+    void deveResponder401AoEmissorTrocado() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+        String trocado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_CLIENTE, segredoDoCliente);
+
+        consultar(codigo, trocado).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 404 a rota da funcao de autenticacao, que a pagina le como ambiente sem a funcao")
+    void deveResponder404ARotaDaFuncaoDeAutenticacao() throws Exception {
+        mockMvc.perform(post("/autenticacao")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"documento\": \"" + DOCUMENTO + "\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    private ResultActions consultar(String codigo, String tokenDeAcesso) throws Exception {
+        return mockMvc.perform(get(PREFIXO + "/acompanhamento/" + codigo)
+                .header("Authorization", "Bearer " + tokenDeAcesso));
     }
 
     private ResultActions aprovar(String codigo) throws Exception {
-        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao"));
+        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao")
+                .header("Authorization", "Bearer " + tokenDoCliente(DOCUMENTO)));
     }
 
     private ResultActions reprovar(String codigo) throws Exception {
-        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/reprovacao"));
+        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/reprovacao")
+                .header("Authorization", "Bearer " + tokenDoCliente(DOCUMENTO)));
     }
 
     private String codigoDeOrdemComRascunho() throws Exception {

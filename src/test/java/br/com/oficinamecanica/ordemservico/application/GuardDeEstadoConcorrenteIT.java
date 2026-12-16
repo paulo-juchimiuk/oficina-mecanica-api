@@ -83,7 +83,7 @@ class GuardDeEstadoConcorrenteIT extends IntegracaoBase {
         iniciarDiagnostico.executar(ordemId);
         incluirItens.executar(ordemId, List.of(new ItemDeServicoRequisitado(servicoId)), List.of());
         concluirDiagnostico.executar(ordemId);
-        aprovarOrcamento.executar(ordem.codigoAcompanhamento().valor());
+        aprovarOrcamento.executar(ordem.codigoAcompanhamento().valor(), DOCUMENTO);
     }
 
     @Test

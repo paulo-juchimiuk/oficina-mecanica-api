@@ -42,6 +42,7 @@ services:
       SPRING_DATASOURCE_USERNAME: oficina
       SPRING_DATASOURCE_PASSWORD: oficina_local
       JWT_SEGREDO: trocar-este-segredo-local-de-32-bytes-ou-mais
+      JWT_SEGREDO_DO_CLIENTE: trocar-este-segredo-local-do-cliente-de-32-bytes
       TZ: UTC
       SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
       SERVER_TOMCAT_ACCESSLOG_DIRECTORY: /dev

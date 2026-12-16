@@ -225,7 +225,8 @@ class CicloDaOrdemServicoIT extends IntegracaoBase {
     private ResultActions reprovar(UUID id) throws Exception {
         String codigo = jdbc.queryForObject(
                 "SELECT codigo_acompanhamento FROM ordem_servico WHERE id = ?", String.class, id);
-        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/reprovacao"));
+        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/reprovacao")
+                .header("Authorization", "Bearer " + tokenDoCliente(DOCUMENTO)));
     }
 
     private String situacaoDaVersao(UUID id, int versao) {
@@ -236,7 +237,8 @@ class CicloDaOrdemServicoIT extends IntegracaoBase {
     private ResultActions aprovar(UUID id) throws Exception {
         String codigo = jdbc.queryForObject(
                 "SELECT codigo_acompanhamento FROM ordem_servico WHERE id = ?", String.class, id);
-        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao"));
+        return mockMvc.perform(post(PREFIXO + "/acompanhamento/" + codigo + "/orcamento/aprovacao")
+                .header("Authorization", "Bearer " + tokenDoCliente(DOCUMENTO)));
     }
 
     private UUID ordemEmDiagnostico() throws Exception {

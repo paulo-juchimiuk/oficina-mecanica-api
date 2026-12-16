@@ -14,6 +14,8 @@ class ClientesJpa implements Clientes {
             "SELECT id FROM cliente WHERE documento = :documento AND ativo = TRUE FOR UPDATE";
     private static final String EMAIL_POR_IDENTIDADE =
             "SELECT email FROM cliente WHERE id = :cliente";
+    private static final String DOCUMENTO_POR_IDENTIDADE =
+            "SELECT documento FROM cliente WHERE id = :cliente";
 
     private final EntityManager entityManager;
 
@@ -29,6 +31,11 @@ class ClientesJpa implements Clientes {
     @Override
     public Optional<String> emailDe(UUID clienteId) {
         return primeiro(EMAIL_POR_IDENTIDADE, "cliente", clienteId).map(String.class::cast);
+    }
+
+    @Override
+    public Optional<String> documentoDe(UUID clienteId) {
+        return primeiro(DOCUMENTO_POR_IDENTIDADE, "cliente", clienteId).map(String.class::cast);
     }
 
     private Optional<?> primeiro(String consulta, String parametro, Object valor) {

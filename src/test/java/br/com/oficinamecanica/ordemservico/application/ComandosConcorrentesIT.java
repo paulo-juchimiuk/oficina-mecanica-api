@@ -113,7 +113,7 @@ class ComandosConcorrentesIT extends IntegracaoBase {
         iniciarDiagnostico.executar(ordemId);
         incluirItens.executar(ordemId, List.of(new ItemDeServicoRequisitado(servicoId)), List.of());
         concluirDiagnostico.executar(ordemId);
-        aprovarOrcamento.executar(codigoDeAcompanhamento());
+        aprovarOrcamento.executar(codigoDeAcompanhamento(), "10433218100");
 
         assertThat(disparar(() -> concluirExecucao.executar(ordemId))).isEqualTo(1);
         assertThat(transicoesPara("FINALIZADA")).isEqualTo(1);

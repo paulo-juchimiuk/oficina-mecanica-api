@@ -84,7 +84,7 @@ class AprovacaoConcorrenteIT extends IntegracaoBase {
     @Test
     @DisplayName("deve aceitar uma unica aprovacao entre varias simultaneas, sem reservar peca a mais")
     void deveAceitarUmaUnicaAprovacao() throws Exception {
-        int aceitas = disparar(RESPOSTAS_SIMULTANEAS, () -> aprovarOrcamento.executar(codigo));
+        int aceitas = disparar(RESPOSTAS_SIMULTANEAS, () -> aprovarOrcamento.executar(codigo, "10433218100"));
 
         assertThat(aceitas).isEqualTo(1);
         assertThat(contar("SELECT COUNT(*) FROM reserva_peca WHERE peca_id = '" + pecaId + "'")).isEqualTo(1);
@@ -99,8 +99,8 @@ class AprovacaoConcorrenteIT extends IntegracaoBase {
         CountDownLatch largada = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         List<Future<Boolean>> corridas = List.of(
-                executor.submit(tentativa(largada, () -> aprovarOrcamento.executar(codigo))),
-                executor.submit(tentativa(largada, () -> reprovarOrcamento.executar(codigo))));
+                executor.submit(tentativa(largada, () -> aprovarOrcamento.executar(codigo, "10433218100"))),
+                executor.submit(tentativa(largada, () -> reprovarOrcamento.executar(codigo, "10433218100"))));
 
         largada.countDown();
         int aceitas = contarSucessos(corridas);
