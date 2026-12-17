@@ -185,7 +185,7 @@ O ambiente é provisionado por Terraform em três repositórios, e este publica 
 | 3 | [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao) | a função de autenticação e o API Gateway |
 | 4 | este | a publicação da aplicação no cluster, na seção seguinte |
 
-Para derrubar, a ordem inversa: autenticação, banco e cluster. **O que existe uma vez por conta, antes de tudo**, o bucket do estado e a role que as quatro pipelines assumem, está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply), e os comandos de subir, conferir e derrubar cada parte estão no README de cada repositório.
+Para derrubar, a ordem inversa: autenticação, banco e cluster. **O que existe uma vez por conta, antes de tudo**, o bucket do estado, a role que as quatro pipelines assumem e a conta New Relic, com as chaves dela, está no README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#uma-vez-por-conta-antes-do-primeiro-apply), e os comandos de subir, conferir e derrubar cada parte estão no README de cada repositório.
 
 A publicação desta aplicação lê do contrato o nome do cluster, o endereço e o nome do banco, o endereço do gateway e os ARNs de quatro segredos do Secrets Manager: a senha do usuário mestre do banco, gerada pelo próprio RDS; a senha do papel `autenticacao`, só de leitura, que a migration desta aplicação cria para a função de autenticação consultar o cliente; o segredo de assinatura do JWT de funcionário, gerado na nuvem; e o do JWT de cliente, gerado pelo repositório da autenticação. Nenhum dos quatro está versionado.
 
@@ -292,7 +292,7 @@ A ferramenta é o New Relic (RFC-004 e ADR-038). O dashboard, os alertas e a col
 docker logs oficina-app 2>&1 | grep 'Requisicao atendida' | tail -1 | jq '{requisicao_id, metodo, caminho, status, duracao_ms}'
 ```
 
-- **O evento `TransicaoDeStatus`** sai a cada mudança de status de uma OS, depois do commit: o status que a OS deixou (`status`), o destino (`para`), o tempo que ela ficou no status deixado (`duracao_segundos`) e a OS (`ordem_servico_id`). Dele sai o tempo médio por status do dashboard, com a leitura do ADR-008: Diagnóstico é o tempo em `EM_DIAGNOSTICO`, Execução o tempo em `EM_EXECUCAO` e Finalização o tempo entre `FINALIZADA` e `ENTREGUE`, em média por OS.
+- **O evento `TransicaoDeStatus`** sai a cada mudança de status de uma OS, depois do commit: o status que a OS deixou (`status`), o destino (`para`), o tempo que ela ficou no status deixado (`duracao_segundos`) e a OS (`ordem_servico_id`). Dele sai o tempo médio por status do dashboard, com a leitura do ADR-038: Diagnóstico é o tempo em `EM_DIAGNOSTICO`, Execução o tempo em `EM_EXECUCAO` e Finalização o tempo entre `FINALIZADA` e `ENTREGUE`, em média por OS, como no ADR-008.
 - **A falha inesperada** chega ao New Relic com a exceção original, que separa o banco do e-mail no painel de erros. Erro do cliente, de 400 a 499, não conta como falha.
 
 ## Pipeline de CI/CD
