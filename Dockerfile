@@ -9,6 +9,8 @@ FROM eclipse-temurin:25.0.4_7-jre-alpine
 WORKDIR /app
 RUN addgroup -S oficina && adduser -S oficina -G oficina
 COPY --from=build /app/target/oficina-mecanica-api-*.jar app.jar
+COPY --from=build /app/target/newrelic/newrelic.jar /opt/newrelic/newrelic.jar
+ENV NEW_RELIC_AGENT_ENABLED=false
 USER oficina
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-javaagent:/opt/newrelic/newrelic.jar", "-jar", "app.jar"]
