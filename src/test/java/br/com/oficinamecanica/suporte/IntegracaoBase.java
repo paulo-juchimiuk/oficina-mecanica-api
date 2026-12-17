@@ -2,8 +2,10 @@ package br.com.oficinamecanica.suporte;
 
 import br.com.oficinamecanica.shared.api.ApiPathPrefixConfig;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -84,11 +86,18 @@ public abstract class IntegracaoBase {
     @Value("${oficina.jwt.segredo-do-cliente}")
     protected String segredoDoCliente;
 
+    @Autowired
+    @Qualifier("correlacaoDaRequisicaoFilter")
+    private Filter correlacaoDaRequisicao;
+
     protected MockMvc mockMvc;
 
     @BeforeEach
     void prepararAmbiente() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity()).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(contexto)
+                .addFilters(correlacaoDaRequisicao)
+                .apply(springSecurity())
+                .build();
         jdbc.execute("TRUNCATE TABLE " + String.join(", ", TABELAS) + " CASCADE");
     }
 
