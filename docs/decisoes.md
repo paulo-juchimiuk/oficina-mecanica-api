@@ -1,6 +1,6 @@
 # Decisões de arquitetura (ADRs)
 
-São 37 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
+São 38 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
 
 ---
 
@@ -906,3 +906,42 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Squash:** pelo motivo acima.
 
 **Consequência aceita:** a `homologacao` e a `main` publicam a mesma infraestrutura, então a segunda publicação de uma mudança, a da `main`, encontra o ambiente já atualizado pela primeira, e o `apply` dela não muda nada. A conferência como condição de merge só pode ser marcada depois de rodar uma vez, porque o GitHub só oferece uma conferência que já rodou no repositório.
+
+---
+
+## ADR-038: Observabilidade: agente na aplicação, chart no cluster, AWS por consulta, e o painel e os alertas como código
+
+**Decisão:** a observabilidade usa o **New Relic**, no plano gratuito, escolhido no RFC-004. A **aplicação** leva o agente Java 9.6.0 na imagem, desligado por padrão e ligado só pelo Deployment da nuvem, com a chave de licença do Secret `observabilidade`. Ela escreve os **logs em JSON** no formato ECS do Spring Boot, uma linha por requisição com o `requisicao_id` que o API Gateway envia no `X-Request-Id`, e manda ao agente dois sinais por portas da camada de casos de uso: o **evento `TransicaoDeStatus`**, depois do commit de cada mudança de status, com o status que a OS deixou (`status`), o destino (`para`), o tempo que ela ficou no status deixado (`duracao_segundos`) e a OS (`ordem_servico_id`); e a **falha inesperada**, com a exceção original. O **cluster** recebe o chart `nri-bundle` 9.0.5 do fornecedor pelo `helm_release` do Terraform, só com a coleta do kubelet e do kube-state-metrics. A **função e o banco** entram pela consulta do New Relic à AWS a cada 5 minutos, por uma role só de leitura. O **dashboard "Oficina"**, a **política de alertas "Oficina"**, com duas condições, e o **e-mail** de cada incidente são recursos do provider `newrelic` no Terraform do cluster, que nascem e morrem com ele.
+
+**Fundamento de negócio:** a oficina precisa saber quando uma ordem de serviço deixa de andar, quanto tempo cada etapa leva e se o sistema está no ar. A falha que mais custa é a transição que não acontece: pelo ADR-026, a OS não muda de status sem o e-mail ao cliente, então um serviço de e-mail fora do ar para a oficina inteira. É essa falha que o alerta precisa pegar.
+
+**Fundamento técnico:**
+
+- **O agente vai na imagem e fica desligado por padrão.** O Maven baixa o agente na mesma versão da API dele, com o checksum conferido, e a imagem sobe com `NEW_RELIC_AGENT_ENABLED=false`: o compose e quem roda a imagem sem chave não dependem do New Relic. O Deployment liga o agente e lê a chave do Secret que o Terraform do cluster cria.
+- **Erro do cliente não é falha.** O agente ignora por padrão só o 404, então o 409 de uma transição fora de ordem ou o 401 de uma chamada sem token abririam incidente. O Deployment declara `400-499` como ignorados, e só o 5xx conta como erro.
+- **A falha chega ao agente com a exceção original.** O tratador global responde 500 sem relançar a exceção, e o agente veria só o código de status. Por isso o tratador notifica a falha pela porta `RegistroDeFalhas`, e o painel separa banco de e-mail pela classe do erro.
+- **O evento de negócio sai depois do commit.** O adaptador da porta `RegistroDeTelemetria` registra o envio para depois do commit da transação do caso de uso: uma transição desfeita, pelo e-mail que caiu ou pela reserva de peça que falhou, não vira dado no dashboard.
+- **A API do agente só existe na infraestrutura.** O domínio, os casos de uso e a borda REST falam com as duas portas, e uma regra do ArchUnit reprova o build se qualquer classe fora da infraestrutura depender do pacote do agente.
+- **Uma linha de log por requisição, em JSON.** O filtro de correlação substitui o log de acesso em texto do Tomcat: põe o `requisicao_id` no contexto de log e na transação do agente, e escreve método, caminho, status e duração. As sondas de saúde ficam fora, porque o Kubernetes as chama a cada poucos segundos. O identificador recebido só é aceito no formato do gateway, para nenhum texto ser injetado no log; fora dele, a aplicação gera um. O agente encaminha os logs com o `trace.id`, o `span.id` e o contexto de log.
+- **Um identificador atravessa o gateway, a função e a aplicação.** O gateway sobrescreve o `X-Request-Id` com o `$context.requestId` dele, o mesmo que aparece no log de acesso do gateway e no log da função (ADR-035), e a aplicação o leva aos logs e à transação.
+- **O nome de cada transação é o da rota.** O agente nomeia a transação pelas anotações do controller, como `WebTransaction/SpringController/ordens-servico/{id}/diagnostico/inicio (POST)`, então a latência sai por rota, e não por identificador. A nomeação das sondas do actuator vem desligada no agente, e o Deployment a liga, para as sondas terem nome próprio.
+- **O Helm entra só para o chart do fornecedor.** O `helm_release` é o caminho de instalação que o New Relic suporta, e o manifesto que o `helm template` produz é o que a documentação dele chama de não suportado. A aplicação continua em manifestos YAML aplicados com `kubectl` (ADR-032). Do chart, só o kubelet e o kube-state-metrics, que o consumo de CPU e de memória pede; o injetor de metadados, ligado por padrão, sai, e o coletor do plano de controle também, porque ele só agenda em nós de plano de controle, e o do EKS é da AWS.
+- **A AWS por consulta, e não por stream.** A consulta a cada 5 minutos não exige Firehose nem bucket, e basta para a função e o banco. A role tem `ReadOnlyAccess`, confia só na conta AWS do New Relic, e exige como external ID o número da conta New Relic. O gateway é do tipo HTTP API, que a integração por consulta não cobre: as métricas e o log de acesso dele ficam no CloudWatch. Os logs da função também, porque ela roda na VPC sem saída para a internet, e a extensão do New Relic não alcançaria o fornecedor.
+- **O painel e os alertas nascem e morrem com o cluster.** As duas condições saem antes dos nós no `destroy`, então descer o ambiente não abre incidente de perda de sinal; e a perda de sinal só começa a contar depois do primeiro dado, então subir o cluster antes da aplicação também não abre.
+- **O alerta de falha no processamento de OS** é uma condição NRQL sobre `TransactionError` das rotas de ordem de serviço e das rotas do cliente, crítica acima de zero. Ela agrega por temporizador, que a documentação do New Relic indica para sinais esparsos como contagem de erro, com janela de 60 segundos, e fecha o incidente sozinha cinco minutos depois do último erro, quando o sinal expira. Dispara de verdade com o serviço de e-mail derrubado e uma transição pedida.
+- **O uptime** é o percentual de respostas 200 das sondas de saúde, ao lado dos Pods prontos, com uma condição de perda de sinal quando a aplicação para de responder por três minutos.
+- **O e-mail é o canal, e a recomendação da aula fica declarada.** A Aula 5 de Monitoramento e Acesso recomenda Slack ou Teams por equipe, PagerDuty ou SMS para emergência, e o e-mail para informação. Aqui há um integrante só e nenhum workspace, e o destino é um recurso: trocar de canal é trocar o destino, sem tocar nas condições.
+- **O tempo médio por status** segue a leitura do ADR-008: Diagnóstico é o tempo em `EM_DIAGNOSTICO`, Execução o tempo em `EM_EXECUCAO` e Finalização o tempo entre `FINALIZADA` e `ENTREGUE`, somados por OS e divididos pelo número de OS. **Os erros nas integrações** são os das três que o sistema chama: o banco, o e-mail e as funções da autenticação. O gateway é a entrada, e não uma integração chamada.
+
+**Porquê:** uma ferramenta só, sem custo, fora do cluster efêmero, com a regra de negócio medida onde ela acontece e o fornecedor isolado atrás de duas portas.
+
+**Alternativas recusadas:**
+
+- **Micrometer com o registro do New Relic:** o Spring Boot ainda o documenta, mas a documentação atual do New Relic aponta para a ponte do OpenTelemetry, e a API do agente já está na aplicação.
+- **O agente Java do OpenTelemetry:** seria um segundo agente na mesma JVM.
+- **CloudWatch Metric Streams:** cobra por atualização de métrica e exige Firehose e bucket.
+- **A extensão do New Relic na função:** a função não tem saída para a internet.
+- **O coletor de logs do chart (Fluent Bit):** os logs chegariam em dobro, pelo agente e pelo coletor.
+- **W3C `traceparent` de ponta a ponta:** o cliente não o envia e o gateway não o cria.
+
+**Consequência aceita:** o dashboard e as condições são recriados a cada subida, e o endereço do dashboard muda a cada vez. Os eventos de negócio só existem para as transições feitas nas sessões, e o New Relic os guarda por 8 dias: não se fabrica histórico.

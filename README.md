@@ -68,6 +68,7 @@ A **listagem sem filtro** devolve a fila de atendimento nesta ordem de prioridad
 | Mailpit | `axllent/mailpit:v1.21` | a caixa de e-mail do ambiente |
 | Docker e Docker Compose | testado com 29.8.2 e v5.5.1 | a imagem da aplicação e a execução local |
 | Kubernetes | 1.35, no Amazon EKS | a publicação, com HPA |
+| Agente Java do New Relic | 9.6.0, fixado no [`pom.xml`](pom.xml) | a observabilidade na nuvem: transações, erros, logs e o evento de negócio (ADR-038) |
 | GitHub Actions e GitHub Container Registry | runner `ubuntu-24.04` | a pipeline e o registro da imagem |
 
 ## Desenho da arquitetura
@@ -179,7 +180,7 @@ O ambiente é provisionado por Terraform em três repositórios, e este publica 
 
 | Ordem | Repositório | O que cria |
 |---|---|---|
-| 1 | [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes) | a rede, o cluster EKS de dois nós com o `metrics-server`, o namespace `oficina`, o balanceador interno e o segredo do JWT de funcionário (ADR-031, ADR-036) |
+| 1 | [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes) | a rede, o cluster EKS de dois nós com o `metrics-server`, o namespace `oficina`, o balanceador interno, o segredo do JWT de funcionário, e a observabilidade: a coleta do cluster, o Secret `observabilidade`, o dashboard e os alertas do New Relic (ADR-031, ADR-036, ADR-038) |
 | 2 | [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco) | o banco gerenciado, Amazon RDS for PostgreSQL 18, nas sub-redes privadas da VPC (ADR-031) |
 | 3 | [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao) | a função de autenticação e o API Gateway |
 | 4 | este | a publicação da aplicação no cluster, na seção seguinte |
@@ -194,18 +195,18 @@ Com o cluster e o banco de pé e o `kubectl` apontando para o cluster (`aws eks 
 
 | Arquivo | Objeto | O que é |
 |---|---|---|
-| `oficina-app-deployment.yaml` | Deployment `oficina-app` | a API, com pedido e limite de CPU e memória, as sondas de inicialização, de prontidão e de vivacidade, e uma pausa de 10 segundos antes de desligar cada réplica, para nenhuma chamada cair numa réplica que está saindo |
+| `oficina-app-deployment.yaml` | Deployment `oficina-app` | a API, com pedido e limite de CPU e memória, as sondas de inicialização, de prontidão e de vivacidade, uma pausa de 10 segundos antes de desligar cada réplica, para nenhuma chamada cair numa réplica que está saindo, e o agente do New Relic ligado, com a chave lida do Secret `observabilidade` (ADR-038) |
 | `oficina-app-service.yaml` | Service `oficina-app` | `NodePort` fixo `30080`, a porta em que o balanceador interno alcança os nós (ADR-036); de fora da AWS, o acesso de quem opera é por `kubectl port-forward` |
-| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, endereço da página de resposta que vai no e-mail, fuso horário e log de acesso. O endereço do banco é a marca `ENDERECO_DO_BANCO`, e o do gateway, `URL_DO_GATEWAY`, as duas trocadas na publicação |
+| `oficina-app-configmap.yaml` | ConfigMap `oficina-app` | endereço do banco, servidor de e-mail, endereço da página de resposta que vai no e-mail e fuso horário. O endereço do banco é a marca `ENDERECO_DO_BANCO`, e o do gateway, `URL_DO_GATEWAY`, as duas trocadas na publicação |
 | `oficina-app-hpa.yaml` | HorizontalPodAutoscaler `oficina-app` | de 1 a 4 réplicas, pela CPU, com alvo de 70%. O Deployment não declara `replicas`, porque o HPA é o dono do número: um valor fixo no manifesto seria reposto a cada `kubectl apply`, desfazendo a escala |
 | `email-deployment.yaml` e `email-service.yaml` | Deployment e Service `email` | a caixa de e-mail do ambiente, com a mesma imagem do compose |
 | `seed-job.yaml` | Job `seed` | a carga dos dados de demonstração, pelo mesmo `seed/carrega.sh` do compose, contra o RDS |
 
-**Dois Secrets não estão em `k8s/`, de propósito:** o `banco`, com o nome do banco, o usuário e a senha mestre e a senha do papel `autenticacao`, e o `oficina-app`, com os segredos do JWT de funcionário e do JWT de cliente. Os dois são criados na publicação a partir do Secrets Manager, e nenhum valor deles fica versionado. O coletor de CPU e memória que o HPA consulta, o `metrics-server`, também não está aqui: é um complemento do cluster, criado pelo Terraform do repositório dele.
+**Três Secrets não estão em `k8s/`, de propósito:** o `banco`, com o nome do banco, o usuário e a senha mestre e a senha do papel `autenticacao`, e o `oficina-app`, com os segredos do JWT de funcionário e do JWT de cliente, criados na publicação a partir do Secrets Manager; e o `observabilidade`, com a chave de licença do New Relic, criado pelo Terraform do cluster. Nenhum valor deles fica versionado. O coletor de CPU e memória que o HPA consulta, o `metrics-server`, também não está aqui: é um complemento do cluster, criado pelo Terraform do repositório dele.
 
 **A imagem.** O Deployment usa `ghcr.io/paulo-juchimiuk/oficina-mecanica-api:main`, que a pipeline publica a cada merge na `main` no GitHub Container Registry, num pacote público: os nós do cluster a puxam sem credencial. Publicado à mão, o manifesto leva a imagem do último merge na `main`; pela pipeline, ele leva a do próprio commit.
 
-**A publicação**, com os dois Secrets, o endereço do banco e o do gateway lidos da AWS. A autenticação precisa estar de pé antes, porque a aplicação lê dela o segredo do token do cliente e o endereço do gateway:
+**A publicação**, com os dois Secrets que ela cria, o endereço do banco e o do gateway lidos da AWS. A autenticação precisa estar de pé antes, porque a aplicação lê dela o segredo do token do cliente e o endereço do gateway:
 
 ```bash
 parametro() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
@@ -279,6 +280,20 @@ kubectl -n oficina delete pod gerador-carga
 A volta a 1 réplica veio 5m50s depois de o gerador ser apagado: o HPA espera a janela de estabilização de 5 minutos antes de reduzir as réplicas, para não oscilar com uma queda momentânea.
 
 A escala é só pela CPU, e a conta que exclui a memória está no ADR-029, reafirmada pelo ADR-032: a memória de uma réplica quase não muda entre parada e sob carga, então ela não acompanha a demanda e, somada à CPU, impediria a volta a 1 réplica.
+
+## Observabilidade
+
+A ferramenta é o New Relic (RFC-004 e ADR-038). O dashboard, os alertas e a coleta do cluster ficam no repositório do cluster, [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes), e o README dele mostra como abrir cada um. Aqui fica o que a aplicação produz.
+
+- **O agente Java** vai na imagem, desligado por padrão: no compose ele não envia nada e não pede chave. O Deployment da nuvem o liga, com a chave de licença do Secret `observabilidade`.
+- **Os logs saem em JSON**, no formato ECS do Spring Boot, também no compose. Cada requisição, menos as sondas de saúde, escreve uma linha com método, caminho, status, duração e o `requisicao_id`, o identificador que o API Gateway dá à requisição e envia no `X-Request-Id`; sem o gateway, como no compose, a aplicação gera um. Toda linha escrita durante a requisição, inclusive a de erro, leva o mesmo `requisicao_id`:
+
+```bash
+docker logs oficina-app 2>&1 | grep 'Requisicao atendida' | tail -1 | jq '{requisicao_id, metodo, caminho, status, duracao_ms}'
+```
+
+- **O evento `TransicaoDeStatus`** sai a cada mudança de status de uma OS, depois do commit: o status que a OS deixou (`status`), o destino (`para`), o tempo que ela ficou no status deixado (`duracao_segundos`) e a OS (`ordem_servico_id`). Dele sai o tempo médio por status do dashboard, com a leitura do ADR-008: Diagnóstico é o tempo em `EM_DIAGNOSTICO`, Execução o tempo em `EM_EXECUCAO` e Finalização o tempo entre `FINALIZADA` e `ENTREGUE`, em média por OS.
+- **A falha inesperada** chega ao New Relic com a exceção original, que separa o banco do e-mail no painel de erros. Erro do cliente, de 400 a 499, não conta como falha.
 
 ## Pipeline de CI/CD
 
@@ -449,6 +464,6 @@ A correspondência entre cada termo do negócio e seu identificador está no glo
 
 ## Decisões de arquitetura
 
-São **37**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. As decisões da Fase 3 nasceram de propostas registradas em [`docs/rfcs/`](docs/rfcs/): o [RFC-001](docs/rfcs/RFC-001-borda-na-aws.md), da borda na AWS, o [RFC-002](docs/rfcs/RFC-002-banco-de-dados-gerenciado.md), do banco gerenciado, e o [RFC-003](docs/rfcs/RFC-003-autenticacao-do-cliente-por-cpf.md), da autenticação do cliente por CPF, cada um com os ADRs que originou.
+São **38**, cada uma com fundamento de negócio, fundamento técnico e o porquê, em [`docs/decisoes.md`](docs/decisoes.md). Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. As decisões da Fase 3 nasceram de propostas registradas em [`docs/rfcs/`](docs/rfcs/): o [RFC-001](docs/rfcs/RFC-001-borda-na-aws.md), da borda na AWS, o [RFC-002](docs/rfcs/RFC-002-banco-de-dados-gerenciado.md), do banco gerenciado, o [RFC-003](docs/rfcs/RFC-003-autenticacao-do-cliente-por-cpf.md), da autenticação do cliente por CPF, e o [RFC-004](docs/rfcs/RFC-004-observabilidade-com-new-relic.md), da observabilidade com o New Relic, cada um com os ADRs que originou.
 
 **Os códigos `ADR-0xx` citados neste README, no contrato da API e nos testes referem-se a esse documento.**
