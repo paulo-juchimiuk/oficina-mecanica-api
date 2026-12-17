@@ -119,6 +119,7 @@ class AutenticacaoIT extends IntegracaoBase {
         JwtClaimsSet reivindicacoes = JwtClaimsSet.builder()
                 .issuer("oficina-mecanica-api")
                 .subject(LOGIN_DE_TESTE)
+                .claim("perfil", PERFIL_DE_FUNCIONARIO)
                 .issuedAt(expiraEm.minusSeconds(600))
                 .expiresAt(expiraEm)
                 .build();

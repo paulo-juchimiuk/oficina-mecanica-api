@@ -1,9 +1,13 @@
 package br.com.oficinamecanica.ordemservico.api;
 
 import br.com.oficinamecanica.suporte.IntegracaoBase;
+import com.newrelic.api.agent.Agent;
+import com.newrelic.api.agent.Insights;
+import com.newrelic.api.agent.NewRelic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
@@ -12,8 +16,15 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -191,6 +202,38 @@ class OrdemServicoIT extends IntegracaoBase {
     }
 
     @Test
+    @DisplayName("deve registrar na telemetria a transicao gravada, com o status deixado e o destino")
+    void deveRegistrarATransicaoNaTelemetria() throws Exception {
+        UUID id = idDaOrdemCriada();
+        Insights insights = mock(Insights.class);
+
+        try (MockedStatic<NewRelic> agente = agenteSimuladoCom(insights)) {
+            iniciarDiagnostico(id).andExpect(status().isOk());
+        }
+
+        verify(insights).recordCustomEvent(eq("TransicaoDeStatus"), argThat(atributos ->
+                "RECEBIDA".equals(atributos.get("status"))
+                        && "EM_DIAGNOSTICO".equals(atributos.get("para"))
+                        && id.toString().equals(atributos.get("ordem_servico_id"))));
+    }
+
+    @Test
+    @DisplayName("nao deve registrar a transicao desfeita pela falha do e-mail, e deve notificar a falha com a excecao original")
+    void naoDeveRegistrarATransicaoDesfeitaENotificarAFalha() throws Exception {
+        UUID id = idDaOrdemCriada();
+        Insights insights = mock(Insights.class);
+        doThrow(new MailSendException("caixa de e-mail indisponivel"))
+                .when(mailSender).send(any(SimpleMailMessage.class));
+
+        try (MockedStatic<NewRelic> agente = agenteSimuladoCom(insights)) {
+            iniciarDiagnostico(id).andExpect(status().isInternalServerError());
+
+            agente.verify(() -> NewRelic.noticeError(any(MailSendException.class)));
+        }
+        verify(insights, never()).recordCustomEvent(any(), anyMap());
+    }
+
+    @Test
     @DisplayName("deve notificar o Cliente por e-mail em cada transicao, inclusive na abertura da OS")
     void deveNotificarOClienteEmCadaTransicao() throws Exception {
         UUID id = idDaOrdemCriada();
@@ -284,6 +327,14 @@ class OrdemServicoIT extends IntegracaoBase {
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(corpoDaCriacao(documento, veiculo, relato)));
+    }
+
+    private MockedStatic<NewRelic> agenteSimuladoCom(Insights insights) {
+        Agent agenteSimulado = mock(Agent.class);
+        when(agenteSimulado.getInsights()).thenReturn(insights);
+        MockedStatic<NewRelic> agente = mockStatic(NewRelic.class);
+        agente.when(NewRelic::getAgent).thenReturn(agenteSimulado);
+        return agente;
     }
 
     private ResultActions iniciarDiagnostico(UUID id) throws Exception {

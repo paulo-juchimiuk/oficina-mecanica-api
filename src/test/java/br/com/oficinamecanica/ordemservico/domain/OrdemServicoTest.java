@@ -546,6 +546,49 @@ class OrdemServicoTest {
         assertThat(ordem.tempoEmExecucao().orElseThrow()).isEqualTo(Duration.ZERO);
     }
 
+    @Test
+    @DisplayName("deve medir a permanencia no status que a ultima transicao deixou, desde a entrada nele")
+    void deveMedirAPermanenciaNoStatusAnterior() {
+        OrdemServico ordem = ordemComTransicoes(
+                transicao(null, StatusOrdemServico.RECEBIDA, "09:00:00"),
+                transicao(StatusOrdemServico.RECEBIDA, StatusOrdemServico.EM_DIAGNOSTICO, "09:20:00"),
+                transicao(StatusOrdemServico.EM_DIAGNOSTICO, StatusOrdemServico.AGUARDANDO_APROVACAO, "10:05:00"));
+
+        assertThat(ordem.ultimaTransicao().deStatus()).isEqualTo(StatusOrdemServico.EM_DIAGNOSTICO);
+        assertThat(ordem.ultimaTransicao().paraStatus()).isEqualTo(StatusOrdemServico.AGUARDANDO_APROVACAO);
+        assertThat(ordem.permanenciaNoStatusAnterior()).isEqualTo(Duration.ofMinutes(45));
+    }
+
+    @Test
+    @DisplayName("deve medir so a passagem mais recente pelo status, quando a OS ja esteve nele antes")
+    void deveMedirSoAPassagemMaisRecente() {
+        OrdemServico ordem = ordemComTransicoes(
+                transicao(null, StatusOrdemServico.RECEBIDA, "09:00:00"),
+                transicao(StatusOrdemServico.AGUARDANDO_APROVACAO, StatusOrdemServico.EM_EXECUCAO, "10:00:00"),
+                transicao(StatusOrdemServico.EM_EXECUCAO, StatusOrdemServico.AGUARDANDO_APROVACAO, "11:00:00"),
+                transicao(StatusOrdemServico.AGUARDANDO_APROVACAO, StatusOrdemServico.EM_EXECUCAO, "12:00:00"),
+                transicao(StatusOrdemServico.EM_EXECUCAO, StatusOrdemServico.FINALIZADA, "12:30:00"));
+
+        assertThat(ordem.permanenciaNoStatusAnterior()).isEqualTo(Duration.ofMinutes(30));
+    }
+
+    @Test
+    @DisplayName("deve devolver permanencia zero na abertura, que nao deixa status nenhum")
+    void deveDevolverPermanenciaZeroNaAbertura() {
+        assertThat(ordemAberta().permanenciaNoStatusAnterior()).isEqualTo(Duration.ZERO);
+    }
+
+    @Test
+    @DisplayName("nao deve devolver permanencia negativa quando a transicao chega fora de ordem cronologica")
+    void naoDeveDevolverPermanenciaNegativa() {
+        OrdemServico ordem = ordemComTransicoes(
+                transicao(null, StatusOrdemServico.RECEBIDA, "09:00:00"),
+                transicao(StatusOrdemServico.RECEBIDA, StatusOrdemServico.EM_DIAGNOSTICO, "10:00:00"),
+                transicao(StatusOrdemServico.EM_DIAGNOSTICO, StatusOrdemServico.AGUARDANDO_APROVACAO, "09:30:00"));
+
+        assertThat(ordem.permanenciaNoStatusAnterior()).isEqualTo(Duration.ZERO);
+    }
+
     private OrdemServico ordemComVersaoAprovadaEOutraPendente() {
         UUID id = UUID.randomUUID();
         LocalDateTime agora = LocalDateTime.now();

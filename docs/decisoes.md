@@ -1,6 +1,6 @@
 # Decisões de arquitetura (ADRs)
 
-São 37 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
+São 38 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento técnico** e **o porquê**. Onde a alternativa recusada é o próprio argumento, ela aparece em uma linha. Onde algo ficou fora do MVP, isso está declarado, e não omitido.
 
 ---
 
@@ -322,7 +322,7 @@ São 37 decisões. Cada uma traz o **fundamento de negócio**, o **fundamento t�
 
 ## ADR-022: Transições disparadas por endpoint de comando, não por escrita de status
 
-**Decisão:** cada transição da Ordem de Serviço tem um endpoint próprio que nomeia o **evento do negócio** (`POST /{id}/diagnostico/inicio`, `/diagnostico/conclusao`, `/execucao/conclusao`, `/entrega`, `/reparos-adicionais`, mais aprovação e reprovação na superfície pública). **Nenhuma rota recebe o status como dado de entrada de escrita.** Onde o status aparece na entrada é só como filtro de leitura da fila, em `GET /ordens-servico?status=`.
+**Decisão:** cada transição da Ordem de Serviço tem um endpoint próprio que nomeia o **evento do negócio** (`POST /{id}/diagnostico/inicio`, `/diagnostico/conclusao`, `/execucao/conclusao`, `/entrega`, `/reparos-adicionais`, mais aprovação e reprovação na superfície do cliente). **Nenhuma rota recebe o status como dado de entrada de escrita.** Onde o status aparece na entrada é só como filtro de leitura da fila, em `GET /ordens-servico?status=`.
 
 **Fundamento de negócio:** o Atendente não escolhe um status, ele registra um fato que aconteceu na oficina. "Concluí o diagnóstico" é o que ele faz; "Aguardando aprovação" é a consequência.
 
@@ -399,13 +399,13 @@ Os quatro pacotes de cada contexto já eram esses quatro círculos, e a direçã
 
 **Alternativa recusada:** Arquitetura Hexagonal. Ela cabe nos mesmos quatro pacotes e custaria praticamente o mesmo, porque as portas de saída já existem e `api` e `infrastructure` já são adaptadores. Recusada porque a tabela da disciplina indica a Hexagonal para *"sistemas que precisam se comunicar com múltiplas interfaces"*, e este sistema tem uma borda, REST, e uma persistência, PostgreSQL, e porque a Clean nomeia os anéis que os quatro pacotes já são.
 
-**Limites declarados, dois:** o artigo desenha uma porta de entrada por caso de uso, a Use Case Input Port, e aqui não existe interface separada para isso, porque o único chamador de um caso de uso é a borda REST e a interface não teria segundo implementador nem segundo consumidor. E a configuração de segurança segue sendo a única classe de `infrastructure` que importa de `api`, limite que o ADR-003 já declarava: ela monta o corpo do 401 no envelope do contrato e conhece o prefixo das rotas, que são fatos da borda HTTP. Ela também libera sem JWT as duas sondas de saúde do actuator, vivacidade e prontidão, porque o Kubernetes as consulta sem credencial; as duas leem só o estado de disponibilidade da aplicação, sem consultar banco nem e-mail, e nenhum outro endpoint do actuator é exposto. E libera a página pública de resposta ao orçamento, `/acompanhamento.html`, pelo mesmo motivo: quem a abre é o cliente, sem credencial. Ela é um arquivo estático, sem dado nenhum, e só chama as rotas públicas de acompanhamento que já existem.
+**Limites declarados, dois:** o artigo desenha uma porta de entrada por caso de uso, a Use Case Input Port, e aqui não existe interface separada para isso, porque o único chamador de um caso de uso é a borda REST e a interface não teria segundo implementador nem segundo consumidor. E a configuração de segurança segue sendo a única classe de `infrastructure` que importa de `api`, limite que o ADR-003 já declarava: ela monta o corpo do 401 no envelope do contrato e conhece o prefixo das rotas, que são fatos da borda HTTP. Ela também libera sem JWT as duas sondas de saúde do actuator, vivacidade e prontidão, porque o Kubernetes as consulta sem credencial; as duas leem só o estado de disponibilidade da aplicação, sem consultar banco nem e-mail, e nenhum outro endpoint do actuator é exposto. E libera a página pública de resposta ao orçamento, `/acompanhamento.html`, pelo mesmo motivo: quem a abre é o cliente, sem credencial. Ela é um arquivo estático, sem dado nenhum: pede o CPF, obtém o token pelo gateway e só então chama as rotas de acompanhamento, que desde o ADR-033 exigem o JWT do cliente.
 
 ---
 
 ## ADR-026: As APIs da Fase 2
 
-**Decisão:** as cinco mudanças de API que a fase pede entram sem rota de API nova além do que o enunciado descreve, e a única superfície nova é uma página estática; cada uma tem a leitura adotada declarada aqui: **(1)** os identificadores de status continuam os de hoje, com a tabela de nomes no README e no contrato; **(2)** a abertura da OS aceita serviços e peças opcionais; **(3)** as duas rotas públicas de resposta ao orçamento são a entrada da notificação externa, e o e-mail do orçamento leva o cliente até elas por uma página pública de resposta; **(4)** a listagem sem filtro devolve a fila de atendimento ordenada por status, sem as encerradas; **(5)** toda transição de status envia e-mail ao cliente, como complemento do item 3, e o envio é atômico com a transição.
+**Decisão:** as cinco mudanças de API que a fase pede entram sem rota de API nova além do que o enunciado descreve, e a única superfície nova é uma página estática; cada uma tem a leitura adotada declarada aqui: **(1)** os identificadores de status continuam os de hoje, com a tabela de nomes no README e no contrato; **(2)** a abertura da OS aceita serviços e peças opcionais; **(3)** as duas rotas de resposta ao orçamento são a entrada da notificação externa, e o e-mail do orçamento leva o cliente até elas por uma página pública de resposta; **(4)** a listagem sem filtro devolve a fila de atendimento ordenada por status, sem as encerradas; **(5)** toda transição de status envia e-mail ao cliente, como complemento do item 3, e o envio é atômico com a transição.
 
 **Fundamento de negócio:** as cinco mudanças descrevem o mesmo atendimento visto de fora: o cliente pede serviço no balcão, acompanha por um código, responde ao orçamento sem login, recebe aviso a cada passo, e o atendente trabalha por uma fila que mostra primeiro o que está na bancada.
 
@@ -429,13 +429,13 @@ Os quatro pacotes de cada contexto já eram esses quatro círculos, e a direçã
 
 ### 3. Notificação externa de aprovação e de recusa
 
-**Decisão:** as duas rotas públicas que já existem, de aprovação e de reprovação pelo código de acompanhamento, **são** a entrada da notificação externa. Nada novo se cria; o contrato e o README passam a chamá-las pelas palavras do enunciado.
+**Decisão:** as duas rotas do cliente que já existem, de aprovação e de reprovação pelo código de acompanhamento, **são** a entrada da notificação externa. Nada novo se cria; o contrato e o README passam a chamá-las pelas palavras do enunciado.
 
 **Fundamento técnico:** quem chama essas rotas está fora do sistema e porta o código da OS (ADR-007 e ADR-022), que desde o ADR-033 só identifica a OS: quem responde é o cliente identificado pelo CPF, com o JWT dele. O requisito pede um endpoint para receber a notificação de aprovação ou recusa, e é exatamente o que elas fazem.
 
 **Alternativa recusada:** um endpoint único com a decisão no corpo da requisição. Traria de volta a escrita de decisão como dado, contra o ADR-022, que é a razão de as transições serem disparadas por comando e não por escrita de status.
 
-**O e-mail do orçamento é o front da notificação externa.** Ele leva o link de uma página pública de resposta, `/acompanhamento.html?codigo=<código>`, servida pela própria aplicação como arquivo estático, fora do prefixo da API, com o endereço vindo de `oficina.acompanhamento.url-base`. A página consulta a situação pela rota pública de acompanhamento, mostra o orçamento e, só em `AGUARDANDO_APROVACAO`, os botões de aprovar e de recusar, que chamam as duas rotas acima por `POST`. É a atualização de status por ferramenta como e-mail que a fase pede: o cliente recebe o orçamento, clica, e a OS muda de status pela aprovação ou pela recusa.
+**O e-mail do orçamento é o front da notificação externa.** Ele leva o link de uma página pública de resposta, `/acompanhamento.html?codigo=<código>`, servida pela própria aplicação como arquivo estático, fora do prefixo da API, com o endereço vindo de `oficina.acompanhamento.url-base`. A página pede o CPF, obtém o JWT do cliente (ADR-033), consulta a situação pela rota de acompanhamento, mostra o orçamento e, só em `AGUARDANDO_APROVACAO`, os botões de aprovar e de recusar, que chamam as duas rotas acima por `POST`. É a atualização de status por ferramenta como e-mail que a fase pede: o cliente recebe o orçamento, clica, e a OS muda de status pela aprovação ou pela recusa.
 
 **Alternativas recusadas para o front:** links que aprovam e recusam por `GET` direto nas rotas, porque `GET` é método seguro e não pode ter efeito colateral (RFC 9110, seção 9.2.1), um cliente de e-mail que pré-carrega os links aprovaria o orçamento sozinho, e a transição deixaria de ser disparada por comando, contra o ADR-022; a página servida por um controller sob `/api/v1`, porque o contrato promete JSON sob o prefixo; e um front-end em contêiner próprio, que custaria uma segunda imagem e um segundo serviço no compose e em `k8s/` para uma tela só.
 
@@ -906,3 +906,42 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Squash:** pelo motivo acima.
 
 **Consequência aceita:** a `homologacao` e a `main` publicam a mesma infraestrutura, então a segunda publicação de uma mudança, a da `main`, encontra o ambiente já atualizado pela primeira, e o `apply` dela não muda nada. A conferência como condição de merge só pode ser marcada depois de rodar uma vez, porque o GitHub só oferece uma conferência que já rodou no repositório.
+
+---
+
+## ADR-038: Observabilidade: agente na aplicação, chart no cluster, AWS por consulta, e o painel e os alertas como código
+
+**Decisão:** a observabilidade usa o **New Relic**, no plano gratuito, escolhido no RFC-004. A **aplicação** leva o agente Java 9.6.0 na imagem, desligado por padrão e ligado só pelo Deployment da nuvem, com a chave de licença do Secret `observabilidade`. Ela escreve os **logs em JSON** no formato ECS do Spring Boot, uma linha por requisição com o `requisicao_id` que o API Gateway envia no `X-Request-Id`, e manda ao agente dois sinais por portas da camada de casos de uso: o **evento `TransicaoDeStatus`**, depois do commit de cada mudança de status, com o status que a OS deixou (`status`), o destino (`para`), o tempo que ela ficou no status deixado (`duracao_segundos`) e a OS (`ordem_servico_id`); e a **falha inesperada**, com a exceção original. O **cluster** recebe o chart `nri-bundle` 9.0.5 do fornecedor pelo `helm_release` do Terraform, só com a coleta do kubelet e do kube-state-metrics. A **função e o banco** entram pela consulta do New Relic à AWS a cada 5 minutos, por uma role só de leitura. O **dashboard "Oficina"**, a **política de alertas "Oficina"**, com duas condições, e o **e-mail** de cada incidente são recursos do provider `newrelic` no Terraform do cluster, que nascem e morrem com ele.
+
+**Fundamento de negócio:** a oficina precisa saber quando uma ordem de serviço deixa de andar, quanto tempo cada etapa leva e se o sistema está no ar. A falha que mais custa é a transição que não acontece: pelo ADR-026, a OS não muda de status sem o e-mail ao cliente, então um serviço de e-mail fora do ar para a oficina inteira. É essa falha que o alerta precisa pegar.
+
+**Fundamento técnico:**
+
+- **O agente vai na imagem e fica desligado por padrão.** O Maven baixa o agente na mesma versão da API dele, com o checksum conferido, e a imagem sobe com `NEW_RELIC_AGENT_ENABLED=false`: o compose e quem roda a imagem sem chave não dependem do New Relic. O Deployment liga o agente e lê a chave do Secret que o Terraform do cluster cria.
+- **Erro do cliente não é falha.** O agente ignora por padrão só o 404, então o 409 de uma transição fora de ordem ou o 401 de uma chamada sem token abririam incidente. O Deployment declara `400-499` como ignorados, e só o 5xx conta como erro.
+- **A falha chega ao agente com a exceção original.** O tratador global responde 500 sem relançar a exceção, e o agente veria só o código de status. Por isso o tratador notifica a falha pela porta `RegistroDeFalhas`, e o painel separa banco de e-mail pela classe do erro.
+- **O evento de negócio sai depois do commit.** O adaptador da porta `RegistroDeTelemetria` registra o envio para depois do commit da transação do caso de uso: uma transição desfeita, pelo e-mail que caiu ou pela reserva de peça que falhou, não vira dado no dashboard.
+- **A API do agente só existe na infraestrutura.** O domínio, os casos de uso e a borda REST falam com as duas portas, e uma regra do ArchUnit reprova o build se qualquer classe fora da infraestrutura depender do pacote do agente.
+- **Uma linha de log por requisição, em JSON.** O filtro de correlação substitui o log de acesso em texto do Tomcat: põe o `requisicao_id` no contexto de log e na transação do agente, e escreve método, caminho, status e duração. As sondas de saúde ficam fora, porque o Kubernetes as chama a cada poucos segundos. O identificador recebido só é aceito no formato do gateway, para nenhum texto ser injetado no log; fora dele, a aplicação gera um. O agente encaminha os logs com o `trace.id`, o `span.id` e o contexto de log.
+- **Um identificador atravessa o gateway, a função e a aplicação.** O gateway sobrescreve o `X-Request-Id` com o `$context.requestId` dele, o mesmo que aparece no log de acesso do gateway e no log da função (ADR-035), e a aplicação o leva aos logs e à transação.
+- **O nome de cada transação é o da rota.** O agente nomeia a transação pelas anotações do controller, como `WebTransaction/SpringController/ordens-servico/{id}/diagnostico/inicio (POST)`, então a latência sai por rota, e não por identificador. A nomeação das sondas do actuator vem desligada no agente, e o Deployment a liga, para as sondas terem nome próprio.
+- **O Helm entra só para o chart do fornecedor.** O `helm_release` é o caminho de instalação que o New Relic suporta, e o manifesto que o `helm template` produz é o que a documentação dele chama de não suportado. A aplicação continua em manifestos YAML aplicados com `kubectl` (ADR-032). Do chart, só o kubelet e o kube-state-metrics, que o consumo de CPU e de memória pede; o injetor de metadados, ligado por padrão, sai, e o coletor do plano de controle também, porque ele só agenda em nós de plano de controle, e o do EKS é da AWS.
+- **A AWS por consulta, e não por stream.** A consulta a cada 5 minutos não exige Firehose nem bucket, e basta para a função e o banco. A role tem `ReadOnlyAccess`, confia só na conta AWS do New Relic, e exige como external ID o número da conta New Relic. O gateway é do tipo HTTP API, que a integração por consulta não cobre: as métricas e o log de acesso dele ficam no CloudWatch. Os logs da função também, porque ela roda na VPC sem saída para a internet, e a extensão do New Relic não alcançaria o fornecedor.
+- **O painel e os alertas nascem e morrem com o cluster.** As duas condições saem antes dos nós no `destroy`, então descer o ambiente não abre incidente de perda de sinal; e a perda de sinal só começa a contar depois do primeiro dado, então subir o cluster antes da aplicação também não abre.
+- **O alerta de falha no processamento de OS** é uma condição NRQL sobre `TransactionError` das rotas de ordem de serviço e das rotas do cliente, crítica acima de zero. Ela agrega por temporizador, que a documentação do New Relic indica para sinais esparsos como contagem de erro, com janela de 60 segundos, e fecha o incidente sozinha cinco minutos depois do último erro, quando o sinal expira. Dispara de verdade com o serviço de e-mail derrubado e uma transição pedida.
+- **O uptime** é o percentual de respostas 200 das sondas de saúde, ao lado dos Pods prontos, com uma condição de perda de sinal quando a aplicação para de responder por três minutos.
+- **O e-mail é o canal, e a recomendação da aula fica declarada.** A Aula 5 de Monitoramento e Acesso recomenda Slack ou Teams por equipe, PagerDuty ou SMS para emergência, e o e-mail para informação. Aqui há um integrante só e nenhum workspace, e o destino é um recurso: trocar de canal é trocar o destino, sem tocar nas condições.
+- **O tempo médio por status** segue a leitura do ADR-008: Diagnóstico é o tempo em `EM_DIAGNOSTICO`, Execução o tempo em `EM_EXECUCAO` e Finalização o tempo entre `FINALIZADA` e `ENTREGUE`, somados por OS e divididos pelo número de OS. **Os erros nas integrações** são os das três que o sistema chama: o banco, o e-mail e as funções da autenticação. O gateway é a entrada, e não uma integração chamada.
+
+**Porquê:** uma ferramenta só, sem custo, fora do cluster efêmero, com a regra de negócio medida onde ela acontece e o fornecedor isolado atrás de duas portas.
+
+**Alternativas recusadas:**
+
+- **Micrometer com o registro do New Relic:** o Spring Boot ainda o documenta, mas a documentação atual do New Relic aponta para a ponte do OpenTelemetry, e a API do agente já está na aplicação.
+- **O agente Java do OpenTelemetry:** seria um segundo agente na mesma JVM.
+- **CloudWatch Metric Streams:** cobra por atualização de métrica e exige Firehose e bucket.
+- **A extensão do New Relic na função:** a função não tem saída para a internet.
+- **O coletor de logs do chart (Fluent Bit):** os logs chegariam em dobro, pelo agente e pelo coletor.
+- **W3C `traceparent` de ponta a ponta:** o cliente não o envia e o gateway não o cria.
+
+**Consequência aceita:** o dashboard e as condições são recriados a cada subida, e o endereço do dashboard muda a cada vez. Os eventos de negócio só existem para as transições feitas nas sessões, e o New Relic os guarda por 8 dias: não se fabrica histórico.

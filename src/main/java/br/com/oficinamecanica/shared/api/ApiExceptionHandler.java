@@ -1,5 +1,6 @@
 package br.com.oficinamecanica.shared.api;
 
+import br.com.oficinamecanica.shared.application.RegistroDeFalhas;
 import br.com.oficinamecanica.shared.domain.ConflitoDeEstadoException;
 import br.com.oficinamecanica.shared.domain.DadosInvalidosException;
 import br.com.oficinamecanica.shared.domain.RecursoNaoEncontradoException;
@@ -34,6 +35,12 @@ public class ApiExceptionHandler {
     private static final String MENSAGEM_TIPO_DE_CONTEUDO = "Content-Type ausente ou nao suportado; use application/json";
 
     private static final String CURINGA = "*";
+
+    private final RegistroDeFalhas registroDeFalhas;
+
+    public ApiExceptionHandler(RegistroDeFalhas registroDeFalhas) {
+        this.registroDeFalhas = registroDeFalhas;
+    }
 
     @ExceptionHandler(DadosInvalidosException.class)
     public ResponseEntity<ErroResponse> dadosInvalidos(DadosInvalidosException excecao) {
@@ -124,6 +131,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErroResponse> erroInterno(Exception excecao) {
         log.error("Erro nao tratado ao processar a requisicao", excecao);
+        registroDeFalhas.registrar(excecao);
         return resposta(HttpStatus.INTERNAL_SERVER_ERROR, "ERRO_INTERNO",
                 "Erro interno ao processar a requisicao");
     }

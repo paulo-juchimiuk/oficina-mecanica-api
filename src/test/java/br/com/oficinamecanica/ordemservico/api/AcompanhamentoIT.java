@@ -25,7 +25,6 @@ class AcompanhamentoIT extends IntegracaoBase {
     private static final String DOCUMENTO_DE_OUTRO_CLIENTE = "96001338914";
     private static final int QUANTIDADE_DE_PECAS = 2;
     private static final int SALDO_INICIAL = 10;
-    private static final String PERFIL_DE_FUNCIONARIO = "ADMINISTRADOR";
 
     private String token;
     private UUID veiculoId;
@@ -257,12 +256,12 @@ class AcompanhamentoIT extends IntegracaoBase {
     }
 
     @Test
-    @DisplayName("deve responder 401 ao token assinado com o segredo do cliente, mas declarando o emissor da aplicacao")
+    @DisplayName("deve responder 401 ao token de funcionario assinado com o segredo do cliente, declarando o emissor da aplicacao")
     void deveResponder401AoEmissorTrocado() throws Exception {
-        String codigo = codigoDeOrdemAguardandoAprovacao();
-        String trocado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_CLIENTE, segredoDoCliente);
+        String trocado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_DE_FUNCIONARIO, segredoDoCliente);
 
-        consultar(codigo, trocado).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(PREFIXO + "/clientes").header("Authorization", "Bearer " + trocado))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -288,6 +287,16 @@ class AcompanhamentoIT extends IntegracaoBase {
     void deveResponder401AoSegredoDaAplicacaoComPerfilDeCliente() throws Exception {
         String codigo = codigoDeOrdemAguardandoAprovacao();
         String forjado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, PERFIL_CLIENTE, segredoDaAplicacao);
+
+        consultar(codigo, forjado).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("deve responder 401 ao token da aplicacao com dois perfis, o de cliente e o de funcionario, nas rotas do cliente")
+    void deveResponder401AoTokenDaAplicacaoComDoisPerfis() throws Exception {
+        String codigo = codigoDeOrdemAguardandoAprovacao();
+        String doisPerfis = PERFIL_CLIENTE + " " + PERFIL_DE_FUNCIONARIO;
+        String forjado = tokenAssinado("oficina-mecanica-api", DOCUMENTO, doisPerfis, segredoDaAplicacao);
 
         consultar(codigo, forjado).andExpect(status().isUnauthorized());
     }
