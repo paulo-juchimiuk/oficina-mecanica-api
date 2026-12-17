@@ -46,6 +46,7 @@ public abstract class IntegracaoBase {
     protected static final String SENHA_DE_TESTE = "senha-de-teste-123";
     protected static final String EMISSOR_DA_AUTENTICACAO = "oficina-mecanica-autenticacao";
     protected static final String PERFIL_CLIENTE = "CLIENTE";
+    protected static final String PERFIL_DE_FUNCIONARIO = "ADMINISTRADOR";
 
     private static final Duration VALIDADE_DO_TOKEN = Duration.ofMinutes(60);
     private static final String ALGORITMO_DA_CHAVE = "HmacSHA256";
@@ -93,7 +94,7 @@ public abstract class IntegracaoBase {
 
     protected void criarUsuarioDeTeste() {
         jdbc.update("INSERT INTO usuario (id, login, senha_hash, perfil) VALUES (?, ?, ?, ?)",
-                UUID.randomUUID(), LOGIN_DE_TESTE, new BCryptPasswordEncoder().encode(SENHA_DE_TESTE), "ADMINISTRADOR");
+                UUID.randomUUID(), LOGIN_DE_TESTE, new BCryptPasswordEncoder().encode(SENHA_DE_TESTE), PERFIL_DE_FUNCIONARIO);
     }
 
     protected String autenticar(String login, String senha) throws Exception {
