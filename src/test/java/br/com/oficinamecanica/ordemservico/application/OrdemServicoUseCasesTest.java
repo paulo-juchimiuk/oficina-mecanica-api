@@ -17,6 +17,7 @@ import br.com.oficinamecanica.ordemservico.domain.Veiculos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.mail.MailSendException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +54,7 @@ class OrdemServicoUseCasesTest {
     private PrecificadorDeItens precificador;
     private NotificacaoAoCliente notificacao;
     private NotificadorDoCliente notificador;
+    private RegistroDeTelemetria telemetria;
 
     private final UUID clienteId = UUID.randomUUID();
     private final UUID veiculoId = UUID.randomUUID();
@@ -66,8 +69,9 @@ class OrdemServicoUseCasesTest {
         precificador = new PrecificadorDeItens(servicos, pecas);
         notificacao = mock(NotificacaoAoCliente.class);
         notificador = new NotificadorDoCliente(clientes, notificacao);
+        telemetria = mock(RegistroDeTelemetria.class);
         criarOrdemServico = new CriarOrdemServicoUseCase(ordensServico, clientes, veiculos, precificador, notificador);
-        iniciarDiagnostico = new IniciarDiagnosticoUseCase(ordensServico, notificador);
+        iniciarDiagnostico = new IniciarDiagnosticoUseCase(ordensServico, notificador, telemetria);
         listarOrdensServico = new ListarOrdensServicoUseCase(ordensServico);
         when(ordensServico.salvar(any())).thenAnswer(chamada -> chamada.getArgument(0));
         when(clientes.emailDe(clienteId)).thenReturn(Optional.of(EMAIL_DO_CLIENTE));
@@ -281,13 +285,27 @@ class OrdemServicoUseCasesTest {
 
         assertThatThrownBy(() -> iniciarDiagnostico.executar(ordem.id()))
                 .isInstanceOf(MailSendException.class);
+        verify(telemetria, never()).registrarTransicao(any());
+    }
+
+    @Test
+    @DisplayName("deve registrar a transicao na telemetria depois de notificar o Cliente")
+    void deveRegistrarATransicaoDepoisDeNotificar() {
+        OrdemServico ordem = OrdemServico.abrir(clienteId, veiculoId, RELATO);
+        when(ordensServico.buscarComTrava(ordem.id())).thenReturn(Optional.of(ordem));
+
+        iniciarDiagnostico.executar(ordem.id());
+
+        InOrder ordemDasChamadas = inOrder(notificacao, telemetria);
+        ordemDasChamadas.verify(notificacao).enviarMudancaDeStatus(any(), any(), any());
+        ordemDasChamadas.verify(telemetria).registrarTransicao(ordem);
     }
 
     @Test
     @DisplayName("deve enviar o Orcamento ao e-mail do Cliente ao concluir o diagnostico")
     void deveEnviarOOrcamentoAoConcluirODiagnostico() {
         ConcluirDiagnosticoUseCase concluirDiagnostico =
-                new ConcluirDiagnosticoUseCase(ordensServico, notificador);
+                new ConcluirDiagnosticoUseCase(ordensServico, notificador, telemetria);
         IncluirItensUseCase incluirItens = new IncluirItensUseCase(ordensServico, precificador);
         OrdemServico ordem = ordemEmDiagnostico();
         UUID servicoId = UUID.randomUUID();
@@ -306,7 +324,7 @@ class OrdemServicoUseCasesTest {
     @DisplayName("deve recusar concluir o diagnostico de uma Ordem de Servico inexistente")
     void deveRecusarConclusaoDeOrdemInexistente() {
         ConcluirDiagnosticoUseCase concluirDiagnostico =
-                new ConcluirDiagnosticoUseCase(ordensServico, notificador);
+                new ConcluirDiagnosticoUseCase(ordensServico, notificador, telemetria);
         UUID inexistente = UUID.randomUUID();
         when(ordensServico.buscarComTrava(inexistente)).thenReturn(Optional.empty());
 

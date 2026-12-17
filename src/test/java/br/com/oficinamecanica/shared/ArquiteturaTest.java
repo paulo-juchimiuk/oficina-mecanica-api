@@ -18,6 +18,7 @@ class ArquiteturaTest {
     private static final String BORDA_REST = "br.com.oficinamecanica..api..";
     private static final String INFRAESTRUTURA = "br.com.oficinamecanica..infrastructure..";
     private static final String[] FRAMEWORKS = {"org.springframework..", "jakarta..", "io.swagger..", "tools.jackson.."};
+    private static final String AGENTE_DE_OBSERVABILIDADE = "com.newrelic..";
     private static final String MOTIVO = "as dependencias de codigo devem sempre apontar para o centro";
 
     private static JavaClasses classesDeProducao;
@@ -53,6 +54,15 @@ class ArquiteturaTest {
         noClasses().that().resideInAPackage(BORDA_REST)
                 .should().dependOnClassesThat().resideInAPackage(INFRAESTRUTURA)
                 .because(MOTIVO)
+                .check(classesDeProducao);
+    }
+
+    @Test
+    @DisplayName("deve manter a API do agente de observabilidade so na infraestrutura, atras das portas")
+    void deveManterOAgenteDeObservabilidadeNaInfraestrutura() {
+        noClasses().that().resideOutsideOfPackage(INFRAESTRUTURA)
+                .should().dependOnClassesThat().resideInAPackage(AGENTE_DE_OBSERVABILIDADE)
+                .because("o fornecedor da observabilidade e um detalhe, trocado sem tocar a borda nem os casos de uso")
                 .check(classesDeProducao);
     }
 

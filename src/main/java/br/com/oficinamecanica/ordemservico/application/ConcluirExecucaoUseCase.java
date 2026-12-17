@@ -9,10 +9,13 @@ public class ConcluirExecucaoUseCase {
 
     private final OrdemServicoRepository ordensServico;
     private final NotificadorDoCliente notificador;
+    private final RegistroDeTelemetria telemetria;
 
-    public ConcluirExecucaoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador) {
+    public ConcluirExecucaoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador,
+                                   RegistroDeTelemetria telemetria) {
         this.ordensServico = ordensServico;
         this.notificador = notificador;
+        this.telemetria = telemetria;
     }
 
     public OrdemServico executar(UUID id) {
@@ -21,6 +24,7 @@ public class ConcluirExecucaoUseCase {
         ordemServico.concluirExecucao();
         OrdemServico gravada = ordensServico.salvar(ordemServico);
         notificador.notificarMudancaDeStatus(gravada);
+        telemetria.registrarTransicao(gravada);
         return gravada;
     }
 }
