@@ -59,6 +59,9 @@ oficina:
     validade-em-minutos: ${JWT_VALIDADE_EM_MINUTOS:60}
 
 logging:
+  structured:
+    format:
+      console: ecs
   level:
     root: INFO
     br.com.oficinamecanica: DEBUG

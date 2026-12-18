@@ -136,6 +136,20 @@ public class OrdemServico {
         return Optional.of(somaDosSegmentosEmExecucao());
     }
 
+    public TransicaoStatus ultimaTransicao() {
+        return transicoes.getLast();
+    }
+
+    public Duration permanenciaNoStatusAnterior() {
+        TransicaoStatus ultima = ultimaTransicao();
+        return transicoes.reversed().stream()
+                .skip(1)
+                .filter(transicao -> transicao.paraStatus() == ultima.deStatus())
+                .findFirst()
+                .map(entrada -> duracaoNaoNegativa(entrada.dataHora(), ultima.dataHora()))
+                .orElse(Duration.ZERO);
+    }
+
     private boolean alcancou(StatusOrdemServico status) {
         return transicoes.stream().anyMatch(transicao -> transicao.paraStatus() == status);
     }

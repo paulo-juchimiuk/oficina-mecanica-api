@@ -36,6 +36,7 @@ class JwtConfig {
     private static final int BYTES_MINIMOS_DO_SEGREDO = 32;
     private static final String CLAIM_PERFIL = "perfil";
     private static final String PREFIXO_DA_AUTORIDADE = "PERFIL_";
+    private static final String SEPARADOR_DE_PERFIS = " ";
 
     private final SecretKeySpec chaveDaAplicacao;
     private final SecretKeySpec chaveDoCliente;
@@ -74,13 +75,18 @@ class JwtConfig {
     }
 
     private static boolean perfilDeFuncionario(Object perfil) {
-        return perfil instanceof String texto && !texto.isBlank() && !PERFIL_DO_CLIENTE.equals(texto);
+        return perfil instanceof String texto && perfilUnico(texto) && !PERFIL_DO_CLIENTE.equals(texto);
+    }
+
+    private static boolean perfilUnico(String perfil) {
+        return !perfil.isBlank() && !perfil.contains(SEPARADOR_DE_PERFIS);
     }
 
     private static JwtAuthenticationConverter perfilComoAutoridade() {
         JwtGrantedAuthoritiesConverter perfis = new JwtGrantedAuthoritiesConverter();
         perfis.setAuthoritiesClaimName(CLAIM_PERFIL);
         perfis.setAuthorityPrefix(PREFIXO_DA_AUTORIDADE);
+        perfis.setAuthoritiesClaimDelimiter(SEPARADOR_DE_PERFIS);
         JwtAuthenticationConverter conversor = new JwtAuthenticationConverter();
         conversor.setJwtGrantedAuthoritiesConverter(perfis);
         return conversor;

@@ -12,12 +12,15 @@ public class RegistrarReparoAdicionalUseCase {
     private final OrdemServicoRepository ordensServico;
     private final PrecificadorDeItens precificador;
     private final NotificadorDoCliente notificador;
+    private final RegistroDeTelemetria telemetria;
 
     public RegistrarReparoAdicionalUseCase(OrdemServicoRepository ordensServico, PrecificadorDeItens precificador,
-                                           NotificadorDoCliente notificador) {
+                                           NotificadorDoCliente notificador,
+                                           RegistroDeTelemetria telemetria) {
         this.ordensServico = ordensServico;
         this.precificador = precificador;
         this.notificador = notificador;
+        this.telemetria = telemetria;
     }
 
     public OrdemServico executar(UUID id, String descricao, List<ItemDeServicoRequisitado> itensServico,
@@ -30,6 +33,7 @@ public class RegistrarReparoAdicionalUseCase {
                 precificador.precificarPecas(itensPeca));
         OrdemServico gravada = ordensServico.salvar(ordemServico);
         notificador.notificarOrcamento(gravada, novaVersao);
+        telemetria.registrarTransicao(gravada);
         return gravada;
     }
 }

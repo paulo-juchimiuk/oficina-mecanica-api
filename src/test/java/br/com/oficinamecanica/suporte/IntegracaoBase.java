@@ -2,8 +2,10 @@ package br.com.oficinamecanica.suporte;
 
 import br.com.oficinamecanica.shared.api.ApiPathPrefixConfig;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -46,6 +48,7 @@ public abstract class IntegracaoBase {
     protected static final String SENHA_DE_TESTE = "senha-de-teste-123";
     protected static final String EMISSOR_DA_AUTENTICACAO = "oficina-mecanica-autenticacao";
     protected static final String PERFIL_CLIENTE = "CLIENTE";
+    protected static final String PERFIL_DE_FUNCIONARIO = "ADMINISTRADOR";
 
     private static final Duration VALIDADE_DO_TOKEN = Duration.ofMinutes(60);
     private static final String ALGORITMO_DA_CHAVE = "HmacSHA256";
@@ -83,17 +86,24 @@ public abstract class IntegracaoBase {
     @Value("${oficina.jwt.segredo-do-cliente}")
     protected String segredoDoCliente;
 
+    @Autowired
+    @Qualifier("correlacaoDaRequisicaoFilter")
+    private Filter correlacaoDaRequisicao;
+
     protected MockMvc mockMvc;
 
     @BeforeEach
     void prepararAmbiente() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity()).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(contexto)
+                .addFilters(correlacaoDaRequisicao)
+                .apply(springSecurity())
+                .build();
         jdbc.execute("TRUNCATE TABLE " + String.join(", ", TABELAS) + " CASCADE");
     }
 
     protected void criarUsuarioDeTeste() {
         jdbc.update("INSERT INTO usuario (id, login, senha_hash, perfil) VALUES (?, ?, ?, ?)",
-                UUID.randomUUID(), LOGIN_DE_TESTE, new BCryptPasswordEncoder().encode(SENHA_DE_TESTE), "ADMINISTRADOR");
+                UUID.randomUUID(), LOGIN_DE_TESTE, new BCryptPasswordEncoder().encode(SENHA_DE_TESTE), PERFIL_DE_FUNCIONARIO);
     }
 
     protected String autenticar(String login, String senha) throws Exception {

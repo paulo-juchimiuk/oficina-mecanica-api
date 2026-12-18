@@ -15,6 +15,7 @@ import br.com.oficinamecanica.ordemservico.application.NotificadorDoCliente;
 import br.com.oficinamecanica.ordemservico.application.PrecificadorDeItens;
 import br.com.oficinamecanica.ordemservico.application.RegistrarEntregaUseCase;
 import br.com.oficinamecanica.ordemservico.application.RegistrarReparoAdicionalUseCase;
+import br.com.oficinamecanica.ordemservico.application.RegistroDeTelemetria;
 import br.com.oficinamecanica.ordemservico.application.ReprovarOrcamentoUseCase;
 import br.com.oficinamecanica.ordemservico.application.ReservaDePecas;
 import br.com.oficinamecanica.ordemservico.domain.Clientes;
@@ -39,18 +40,18 @@ class CasosDeUsoDaOrdemServicoConfig {
     }
 
     @Bean
-    AprovarOrcamentoUseCase aprovarOrcamentoUseCase(OrdemServicoRepository ordensServico, ReservaDePecas reservaDePecas, ConsultarAcompanhamentoUseCase acompanhamento, NotificadorDoCliente notificador) {
-        return new AprovarOrcamentoUseCase(ordensServico, reservaDePecas, acompanhamento, notificador);
+    AprovarOrcamentoUseCase aprovarOrcamentoUseCase(OrdemServicoRepository ordensServico, ReservaDePecas reservaDePecas, ConsultarAcompanhamentoUseCase acompanhamento, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new AprovarOrcamentoUseCase(ordensServico, reservaDePecas, acompanhamento, notificador, telemetria);
     }
 
     @Bean
-    ConcluirDiagnosticoUseCase concluirDiagnosticoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador) {
-        return new ConcluirDiagnosticoUseCase(ordensServico, notificador);
+    ConcluirDiagnosticoUseCase concluirDiagnosticoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new ConcluirDiagnosticoUseCase(ordensServico, notificador, telemetria);
     }
 
     @Bean
-    ConcluirExecucaoUseCase concluirExecucaoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador) {
-        return new ConcluirExecucaoUseCase(ordensServico, notificador);
+    ConcluirExecucaoUseCase concluirExecucaoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new ConcluirExecucaoUseCase(ordensServico, notificador, telemetria);
     }
 
     @Bean
@@ -79,8 +80,8 @@ class CasosDeUsoDaOrdemServicoConfig {
     }
 
     @Bean
-    IniciarDiagnosticoUseCase iniciarDiagnosticoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador) {
-        return new IniciarDiagnosticoUseCase(ordensServico, notificador);
+    IniciarDiagnosticoUseCase iniciarDiagnosticoUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new IniciarDiagnosticoUseCase(ordensServico, notificador, telemetria);
     }
 
     @Bean
@@ -89,17 +90,17 @@ class CasosDeUsoDaOrdemServicoConfig {
     }
 
     @Bean
-    RegistrarEntregaUseCase registrarEntregaUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador) {
-        return new RegistrarEntregaUseCase(ordensServico, notificador);
+    RegistrarEntregaUseCase registrarEntregaUseCase(OrdemServicoRepository ordensServico, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new RegistrarEntregaUseCase(ordensServico, notificador, telemetria);
     }
 
     @Bean
-    RegistrarReparoAdicionalUseCase registrarReparoAdicionalUseCase(OrdemServicoRepository ordensServico, PrecificadorDeItens precificador, NotificadorDoCliente notificador) {
-        return new RegistrarReparoAdicionalUseCase(ordensServico, precificador, notificador);
+    RegistrarReparoAdicionalUseCase registrarReparoAdicionalUseCase(OrdemServicoRepository ordensServico, PrecificadorDeItens precificador, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new RegistrarReparoAdicionalUseCase(ordensServico, precificador, notificador, telemetria);
     }
 
     @Bean
-    ReprovarOrcamentoUseCase reprovarOrcamentoUseCase(OrdemServicoRepository ordensServico, ConsultarAcompanhamentoUseCase acompanhamento, NotificadorDoCliente notificador) {
-        return new ReprovarOrcamentoUseCase(ordensServico, acompanhamento, notificador);
+    ReprovarOrcamentoUseCase reprovarOrcamentoUseCase(OrdemServicoRepository ordensServico, ConsultarAcompanhamentoUseCase acompanhamento, NotificadorDoCliente notificador, RegistroDeTelemetria telemetria) {
+        return new ReprovarOrcamentoUseCase(ordensServico, acompanhamento, notificador, telemetria);
     }
 }
