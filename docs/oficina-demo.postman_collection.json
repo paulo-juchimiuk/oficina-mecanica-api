@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Oficina Mecânica, demonstração da Fase 3",
-    "description": "As chamadas passam pelo API Gateway da AWS. Antes de rodar, preencha a variável gateway com o endereço dele, que o resumo do apply do oficina-mecanica-autenticacao mostra e o parâmetro /oficina/gateway/url guarda. Os CPFs e os identificadores são da carga de demonstração.\n\nDemonstração: do CPF do cliente até a OS entregue, na ordem do vídeo. Preparação do painel: leva a OS da carga que está em diagnóstico até ENTREGUE, para o tempo médio por status do dashboard ter as três barras. Alerta: uma transição com o e-mail parado.\n\nNa execução local com Docker Compose, com gateway igual a http://localhost:8080, as chamadas de funcionário respondem; a autenticação do cliente existe só na nuvem.",
+    "description": "As chamadas passam pelo API Gateway da AWS. Antes de rodar, preencha a variável gateway com o endereço dele, que o resumo do apply do oficina-mecanica-autenticacao mostra e o parâmetro /oficina/gateway/url guarda. Os CPFs e os identificadores são da carga de demonstração.\n\nDemonstração: do CPF do cliente até a OS entregue, na ordem do vídeo. Preparação do painel: leva a OS da carga que está em diagnóstico até ENTREGUE, para o tempo médio por status do dashboard ter as três barras. Alerta: roda sozinha, com o e-mail parado, como a descrição da chamada explica.\n\nNa execução local com Docker Compose, com gateway igual a http://localhost:8080, a autenticação do cliente não existe, porque ela é a função na nuvem. Na Demonstração, as chamadas de funcionário passam até a 8, com a OS em AGUARDANDO_APROVACAO; as do cliente (1, 2, 4 e 9) pedem o gateway, e as 10 a 12 dependem da aprovação da 9. A Preparação do painel também depende da autenticação do cliente e roda só na nuvem. A pasta Alerta roda no compose, com docker compose stop email.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -622,7 +622,7 @@
           }
         },
         {
-          "name": "Início do diagnóstico com o e-mail parado",
+          "name": "Abertura da OS com o e-mail parado",
           "event": [
             {
               "listen": "test",
@@ -636,9 +636,18 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
-            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000001/diagnostico/inicio",
-            "description": "Com o Deployment email em zero réplicas, a transição não consegue avisar o cliente e é desfeita: a resposta é 500, a OS continua RECEBIDA, e a falha abre o alerta do New Relic. Com o e-mail de volta, a mesma chamada responde 200."
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/ordens-servico",
+            "description": "Rode esta pasta sozinha, com o e-mail parado: no Docker Compose, docker compose stop email antes e docker compose start email depois; na nuvem, o scale para zero e o wait do bloco do alerta do README do oficina-mecanica-infra-kubernetes. Sem o e-mail, a abertura não consegue avisar o cliente e é desfeita: a resposta é 500, nenhuma OS é gravada, e na nuvem a falha abre o alerta do New Relic. Com o e-mail de pé, a chamada abre uma OS nova e o teste acusa o 201, sem mexer em nenhuma OS da carga.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documentoCliente\": \"{{cpfCliente}}\",\n  \"veiculoId\": \"e0000000-0000-4000-8000-000000000001\",\n  \"relatoDoProblema\": \"Revisão com o e-mail parado\",\n  \"itensServico\": [\n    {\n      \"servicoId\": \"f0000000-0000-4000-8000-000000000001\"\n    }\n  ]\n}"
+            }
           }
         }
       ]
