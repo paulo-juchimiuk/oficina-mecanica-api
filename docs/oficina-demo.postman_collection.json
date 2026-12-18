@@ -1,0 +1,647 @@
+{
+  "info": {
+    "name": "Oficina Mecânica, demonstração da Fase 3",
+    "description": "As chamadas passam pelo API Gateway da AWS. Antes de rodar, preencha a variável gateway com o endereço dele, que o resumo do apply do oficina-mecanica-autenticacao mostra e o parâmetro /oficina/gateway/url guarda. Os CPFs e os identificadores são da carga de demonstração.\n\nDemonstração: do CPF do cliente até a OS entregue, na ordem do vídeo. Preparação do painel: leva a OS da carga que está em diagnóstico até ENTREGUE, para o tempo médio por status do dashboard ter as três barras. Alerta: uma transição com o e-mail parado.\n\nNa execução local com Docker Compose, com gateway igual a http://localhost:8080, as chamadas de funcionário respondem; a autenticação do cliente existe só na nuvem.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "https://SUBSTITUA.execute-api.us-east-1.amazonaws.com"
+    },
+    {
+      "key": "cpfCliente",
+      "value": "10433218100"
+    },
+    {
+      "key": "codigoDaCarga",
+      "value": "ACMP-8731a4acc01cc83d57ec255987403be8"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenCliente",
+      "value": ""
+    },
+    {
+      "key": "osId",
+      "value": ""
+    },
+    {
+      "key": "codigo",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Demonstração",
+      "item": [
+        {
+          "name": "1. Autenticação do cliente pelo CPF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenCliente', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/autenticacao",
+            "description": "A função de autenticação confere o CPF, consulta o cliente no banco e devolve o JWT do cliente, válido por 60 minutos. O CPF é de um cliente da carga de demonstração.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documento\": \"{{cpfCliente}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "2. Autenticação com CPF não cadastrado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));",
+                  "pm.test('CLIENTE_NAO_CADASTRADO', () => pm.expect(pm.response.json().codigo).to.eql('CLIENTE_NAO_CADASTRADO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/autenticacao",
+            "description": "Um CPF válido que nenhum cliente da carga usa: a função responde 401, CLIENTE_NAO_CADASTRADO.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documento\": \"30587162490\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "3. Acompanhamento sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/acompanhamento/{{codigoDaCarga}}",
+            "description": "Sem o cabeçalho Authorization, o API Gateway recusa com 401 antes de chamar o autorizador e a aplicação.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "4. Acompanhamento com o token do cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/acompanhamento/{{codigoDaCarga}}",
+            "description": "O autorizador aceita o JWT do cliente, e a aplicação confere de novo o token e que a OS é dele: a resposta traz o status, o veículo e o histórico.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "5. Login do funcionário",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/auth/login",
+            "description": "O JWT de funcionário, emitido pela própria aplicação, abre as rotas administrativas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"admin\",\n  \"senha\": \"admin123\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "6. Abertura da OS com serviço e peça",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.test('RECEBIDA', () => pm.expect(pm.response.json().status).to.eql('RECEBIDA'));",
+                  "pm.collectionVariables.set('osId', pm.response.json().id);",
+                  "pm.collectionVariables.set('codigo', pm.response.json().codigoAcompanhamento);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/ordens-servico",
+            "description": "A OS nasce em RECEBIDA, para o mesmo cliente da chamada 1, com o pedido inicial; o cliente recebe o e-mail da abertura.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documentoCliente\": \"{{cpfCliente}}\",\n  \"veiculoId\": \"e0000000-0000-4000-8000-000000000001\",\n  \"relatoDoProblema\": \"Troca de óleo e filtro\",\n  \"itensServico\": [\n    {\n      \"servicoId\": \"f0000000-0000-4000-8000-000000000001\"\n    }\n  ],\n  \"itensPeca\": [\n    {\n      \"pecaId\": \"a0000000-0000-4000-8000-000000000001\",\n      \"quantidade\": 1\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "7. Início do diagnóstico",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('EM_DIAGNOSTICO', () => pm.expect(pm.response.json().status).to.eql('EM_DIAGNOSTICO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/{{osId}}/diagnostico/inicio",
+            "description": "RECEBIDA para EM_DIAGNOSTICO, com o e-mail da mudança de status."
+          }
+        },
+        {
+          "name": "8. Conclusão do diagnóstico",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('AGUARDANDO_APROVACAO', () => pm.expect(pm.response.json().status).to.eql('AGUARDANDO_APROVACAO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/{{osId}}/diagnostico/conclusao",
+            "description": "EM_DIAGNOSTICO para AGUARDANDO_APROVACAO: o orçamento vai ao cliente por e-mail, com o link da página de resposta."
+          }
+        },
+        {
+          "name": "9. Aprovação do orçamento pelo cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('EM_EXECUCAO', () => pm.expect(pm.response.json().status).to.eql('EM_EXECUCAO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/acompanhamento/{{codigo}}/orcamento/aprovacao",
+            "description": "A mesma aprovação que o botão da página de resposta faz, com o JWT do cliente: a OS vai para EM_EXECUCAO e a peça é reservada.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10. Conclusão da execução",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('FINALIZADA', () => pm.expect(pm.response.json().status).to.eql('FINALIZADA'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/{{osId}}/execucao/conclusao",
+            "description": "EM_EXECUCAO para FINALIZADA."
+          }
+        },
+        {
+          "name": "11. Entrega do veículo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('ENTREGUE', () => pm.expect(pm.response.json().status).to.eql('ENTREGUE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/{{osId}}/entrega",
+            "description": "FINALIZADA para ENTREGUE."
+          }
+        },
+        {
+          "name": "12. Consulta da OS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('ENTREGUE', () => pm.expect(pm.response.json().status).to.eql('ENTREGUE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/{{osId}}",
+            "description": "A OS entregue, com o histórico das transições."
+          }
+        },
+        {
+          "name": "13. Listagem filtrada por ENTREGUE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico?status=ENTREGUE",
+            "description": "A fila sem filtro esconde as encerradas; o filtro as traz de volta."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preparação do painel",
+      "item": [
+        {
+          "name": "Login do funcionário",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"admin\",\n  \"senha\": \"admin123\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Itens da OS em diagnóstico",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('EM_DIAGNOSTICO', () => pm.expect(pm.response.json().status).to.eql('EM_DIAGNOSTICO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000002/itens",
+            "description": "A OS da carga que está em EM_DIAGNOSTICO recebe o serviço que o diagnóstico pede.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itensServico\": [\n    {\n      \"servicoId\": \"f0000000-0000-4000-8000-000000000004\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Conclusão do diagnóstico",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('AGUARDANDO_APROVACAO', () => pm.expect(pm.response.json().status).to.eql('AGUARDANDO_APROVACAO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000002/diagnostico/conclusao",
+            "description": ""
+          }
+        },
+        {
+          "name": "Autenticação do dono da OS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenCliente', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/autenticacao",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documento\": \"96001338914\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Aprovação do orçamento",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('EM_EXECUCAO', () => pm.expect(pm.response.json().status).to.eql('EM_EXECUCAO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/acompanhamento/ACMP-87ef44dca16768bdbe7e39e49666d1cb/orcamento/aprovacao",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Conclusão da execução",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('FINALIZADA', () => pm.expect(pm.response.json().status).to.eql('FINALIZADA'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000002/execucao/conclusao",
+            "description": ""
+          }
+        },
+        {
+          "name": "Entrega do veículo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('ENTREGUE', () => pm.expect(pm.response.json().status).to.eql('ENTREGUE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000002/entrega",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Alerta",
+      "item": [
+        {
+          "name": "Login do funcionário",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"admin\",\n  \"senha\": \"admin123\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Início do diagnóstico com o e-mail parado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('500', () => pm.response.to.have.status(500));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/v1/ordens-servico/d0000000-0000-4000-8000-000000000001/diagnostico/inicio",
+            "description": "Com o Deployment email em zero réplicas, a transição não consegue avisar o cliente e é desfeita: a resposta é 500, a OS continua RECEBIDA, e a falha abre o alerta do New Relic. Com o e-mail de volta, a mesma chamada responde 200."
+          }
+        }
+      ]
+    }
+  ]
+}
