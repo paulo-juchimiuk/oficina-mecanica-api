@@ -762,7 +762,7 @@ O enunciado pede o banco provisionado pelo Terraform e, na pipeline, o deploy do
 - **Quatro roles, uma por repositório:** o mesmo alcance, com a configuração quatro vezes.
 - **Secrets do Kubernetes criados pelo Terraform do cluster:** o Terraform do cluster não lê o banco, que sobe depois dele, e a senha mestre passaria pelo estado.
 
-**Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e o README da aplicação diz isso. Quem olha a aba Actions vê a última execução de cada workflow, então a última publicação antes de derrubar o ambiente é um deploy de verdade.
+**Consequência aceita:** o ID da conta AWS aparece no log público das execuções, e a AWS não o classifica como segredo; os ARNs vêm de segredos do repositório e saem mascarados. As filas não se enxergam entre repositórios: disparar a publicação da aplicação com o "Infraestrutura" do cluster rodando é erro de quem dispara, e o README da aplicação diz isso. Um merge com o ambiente derrubado termina verde com a publicação pulada, então a execução mais recente de um workflow pode não ser uma publicação; por isso o README de cada repositório aponta a última execução que publicou com o ambiente de pé.
 
 ---
 
