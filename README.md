@@ -183,9 +183,9 @@ A documentação, o login, a página de resposta ao orçamento (`/acompanhamento
 **A collection do Postman**, [`docs/oficina-demo.postman_collection.json`](docs/oficina-demo.postman_collection.json), percorre a solução pelo API Gateway:
 - **Demonstração:** a autenticação do cliente pelo CPF, o acompanhamento sem e com o token, e uma OS da abertura até `ENTREGUE`.
 - **Preparação do painel:** leva a OS da carga que está em diagnóstico até `ENTREGUE`, para o tempo médio por status do dashboard ter as três barras.
-- **Alerta:** uma transição com o e-mail parado.
+- **Alerta:** a abertura de uma OS com o e-mail parado, que responde 500 e, na nuvem, abre o alerta do New Relic. Ela roda sozinha: no compose, com `docker compose stop email` antes e `docker compose start email` depois; na nuvem, com o `scale` e o `wait` do bloco do alerta do README do [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes). Com o e-mail de pé, ela abre uma OS nova e não mexe na carga.
 
-A variável `gateway` recebe o endereço do gateway, que o resumo do `apply` do repositório da autenticação mostra. Com `http://localhost:8080`, as chamadas de funcionário rodam contra o Docker Compose, e as do cliente pedem o gateway.
+A variável `gateway` recebe o endereço do gateway, que o resumo do `apply` do repositório da autenticação mostra. Com `http://localhost:8080`, a collection roda contra o Docker Compose até onde a autenticação do cliente não é necessária. Na Demonstração, as chamadas de funcionário passam até a 8, com a OS em `AGUARDANDO_APROVACAO`; as do cliente (1, 2, 4 e 9) pedem o gateway, e as 10 a 12 dependem da aprovação da 9. A Preparação do painel também pede o gateway.
 
 ## Autenticação
 
@@ -391,7 +391,7 @@ O workflow lê um segredo do repositório, em **Settings, Secrets and variables,
 
 A imagem fica em `ghcr.io/paulo-juchimiuk/oficina-mecanica-api`, publicada com o token que o próprio job recebe, sem conta nem segredo a mais. O pacote é público: os nós do cluster a puxam sem credencial, e quem aplica os manifestos à mão recebe a do último merge na `main`.
 
-**Deploy ativo:** o ambiente é efêmero, criado e destruído a cada sessão de uso, então não há endereço permanente a apontar. A evidência de cada publicação é a execução dela na aba **Actions** deste repositório, com a tag do commit publicada no log.
+**Deploy ativo:** o ambiente é efêmero, criado e destruído a cada sessão de uso, então não há endereço permanente a apontar. A evidência de cada publicação é a execução dela na aba **Actions** deste repositório. Um merge com o ambiente derrubado termina verde com a publicação pulada, então a execução mais recente pode não ser uma publicação. A última que publicou, com o ambiente de pé, é a [CI/CD #38](https://github.com/paulo-juchimiuk/oficina-mecanica-api/actions/runs/50307618348), de 18/12/2026, com a tag do commit no log.
 
 ## Testes
 
@@ -436,7 +436,7 @@ mvn -Pseguranca verify
 
 O relatório sai em `target/dependency-check-report.html`. **A primeira execução leva algo entre 30 e 60 minutos**, porque baixa a base de vulnerabilidades do NVD inteira (mais de 370 mil registros) para um cache local; as execuções seguintes são incrementais e rápidas. O download é limitado a 5 requisições por 30 segundos sem chave de API do NVD. **Salve o HTML fora de `target/` antes de qualquer `mvn clean`**, porque o diretório é descartável e não vai para o repositório.
 
-A varredura da **API em execução** com OWASP ZAP roda **fora do build**, contra o ambiente de pé: é varredura dinâmica, feita sobre a API respondendo, e o relatório dela compõe a entrega de segurança. O relatório de vulnerabilidades da entrega compõe o resultado das três ferramentas, que cobrem superfícies diferentes: o código escrito aqui, a cadeia de dependências e o comportamento em runtime (ADR-004).
+A varredura da **API em execução** com OWASP ZAP roda **fora do build**, contra o ambiente de pé: é varredura dinâmica, feita sobre a API respondendo. As três ferramentas cobrem superfícies diferentes: o código escrito aqui, a cadeia de dependências e o comportamento em runtime (ADR-004).
 
 ## Por que PostgreSQL
 
