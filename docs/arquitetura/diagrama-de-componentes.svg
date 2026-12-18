@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="1040" viewBox="0 0 830 1040" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#707070"/>
+    </marker>
+  </defs>
+  <rect width="830" height="1040" fill="#ffffff"/>
+
+  <circle cx="135" cy="42" r="26" fill="#6b1010"/>
+  <rect x="30" y="60" width="210" height="106" rx="22" fill="#6b1010"/>
+  <text x="135" y="88" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Atendente, mecânico</text>
+  <text x="135" y="104" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">e estoquista</text>
+  <text x="135" y="120" text-anchor="middle" font-size="9.5" fill="#ffffff">[Pessoa]</text>
+  <text x="135" y="138" text-anchor="middle" font-size="10.5" fill="#ffffff">operam a oficina pelas</text>
+  <text x="135" y="152" text-anchor="middle" font-size="10.5" fill="#ffffff">APIs administrativas</text>
+
+  <circle cx="585" cy="42" r="26" fill="#6b1010"/>
+  <rect x="480" y="60" width="210" height="106" rx="22" fill="#6b1010"/>
+  <text x="585" y="96" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Cliente</text>
+  <text x="585" y="112" text-anchor="middle" font-size="9.5" fill="#ffffff">[Pessoa]</text>
+  <text x="585" y="132" text-anchor="middle" font-size="10.5" fill="#ffffff">autentica pelo CPF, acompanha</text>
+  <text x="585" y="146" text-anchor="middle" font-size="10.5" fill="#ffffff">a OS e responde ao orçamento</text>
+
+  <rect x="15" y="210" width="535" height="765" fill="none" stroke="#d98a8a" stroke-width="1.3" stroke-dasharray="9 6"/>
+  <text x="27" y="953" font-size="13" fill="#8c1c1c">Conta AWS, região us-east-1</text>
+  <text x="27" y="966" font-size="9.5" fill="#8c1c1c">[Nuvem: Amazon Web Services]</text>
+
+  <rect x="30" y="250" width="195" height="100" fill="#a52a2a"/>
+  <text x="127.5" y="278" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Autorizador</text>
+  <text x="127.5" y="294" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: AWS Lambda, Java 25]</text>
+  <text x="127.5" y="313" text-anchor="middle" font-size="10.5" fill="#ffffff">valida o JWT do cliente</text>
+  <text x="127.5" y="327" text-anchor="middle" font-size="10.5" fill="#ffffff">nas três rotas do cliente</text>
+
+  <rect x="340" y="250" width="195" height="100" fill="#a52a2a"/>
+  <text x="437.5" y="278" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">API Gateway</text>
+  <text x="437.5" y="294" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: HTTP API da AWS]</text>
+  <text x="437.5" y="313" text-anchor="middle" font-size="10.5" fill="#ffffff">a entrada pública, com as rotas,</text>
+  <text x="437.5" y="327" text-anchor="middle" font-size="10.5" fill="#ffffff">o autorizador e o log de acesso</text>
+
+  <rect x="30" y="430" width="195" height="100" fill="#a52a2a"/>
+  <text x="127.5" y="458" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Função de autenticação</text>
+  <text x="127.5" y="474" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: AWS Lambda, Java 25]</text>
+  <text x="127.5" y="493" text-anchor="middle" font-size="10.5" fill="#ffffff">confere o CPF, consulta o</text>
+  <text x="127.5" y="507" text-anchor="middle" font-size="10.5" fill="#ffffff">cliente e emite o JWT dele</text>
+
+  <rect x="340" y="430" width="195" height="100" fill="#a52a2a"/>
+  <text x="437.5" y="456" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">API REST</text>
+  <text x="437.5" y="472" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: Java 25 e Spring Boot 4.1]</text>
+  <text x="437.5" y="490" text-anchor="middle" font-size="10.5" fill="#ffffff">ordens de serviço, orçamento,</text>
+  <text x="437.5" y="504" text-anchor="middle" font-size="10.5" fill="#ffffff">estoque e cadastros, no EKS,</text>
+  <text x="437.5" y="518" text-anchor="middle" font-size="10.5" fill="#ffffff">de 1 a 4 réplicas pelo HPA</text>
+
+  <path d="M30,610 L30,705 A97.5,13 0 0,0 225,705 L225,610 Z" fill="#8c1c1c"/>
+  <ellipse cx="127.5" cy="610" rx="97.5" ry="13" fill="#9c2424" stroke="#6b1010" stroke-width="1"/>
+  <text x="127.5" y="650" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Banco de dados</text>
+  <text x="127.5" y="666" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: RDS for PostgreSQL 18]</text>
+  <text x="127.5" y="685" text-anchor="middle" font-size="10.5" fill="#ffffff">cadastros, estoque, ordens de</text>
+  <text x="127.5" y="699" text-anchor="middle" font-size="10.5" fill="#ffffff">serviço e transições de status</text>
+
+  <rect x="340" y="610" width="195" height="100" fill="#5a5a5a"/>
+  <text x="437.5" y="638" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Serviço de e-mail</text>
+  <text x="437.5" y="654" text-anchor="middle" font-size="9.5" fill="#ffffff">[Sistema de software: Mailpit]</text>
+  <text x="437.5" y="673" text-anchor="middle" font-size="10.5" fill="#ffffff">entrega o orçamento e o aviso</text>
+  <text x="437.5" y="687" text-anchor="middle" font-size="10.5" fill="#ffffff">de cada mudança de status</text>
+
+  <rect x="30" y="790" width="195" height="100" fill="#5a5a5a"/>
+  <text x="127.5" y="818" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Amazon CloudWatch</text>
+  <text x="127.5" y="834" text-anchor="middle" font-size="9.5" fill="#ffffff">[Sistema de software: AWS]</text>
+  <text x="127.5" y="853" text-anchor="middle" font-size="10.5" fill="#ffffff">logs das funções e do gateway,</text>
+  <text x="127.5" y="867" text-anchor="middle" font-size="10.5" fill="#ffffff">métricas da função e do banco</text>
+
+  <rect x="340" y="790" width="195" height="100" fill="#a52a2a"/>
+  <text x="437.5" y="818" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">Coleta do cluster</text>
+  <text x="437.5" y="834" text-anchor="middle" font-size="9.5" fill="#ffffff">[Contêiner: chart nri-bundle 9.0.5]</text>
+  <text x="437.5" y="853" text-anchor="middle" font-size="10.5" fill="#ffffff">métricas dos nós e dos Pods,</text>
+  <text x="437.5" y="867" text-anchor="middle" font-size="10.5" fill="#ffffff">no namespace newrelic</text>
+
+  <rect x="640" y="790" width="175" height="100" fill="#5a5a5a"/>
+  <text x="727.5" y="818" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffffff">New Relic</text>
+  <text x="727.5" y="834" text-anchor="middle" font-size="9.5" fill="#ffffff">[Sistema de software: SaaS]</text>
+  <text x="727.5" y="853" text-anchor="middle" font-size="10.5" fill="#ffffff">o dashboard "Oficina" e</text>
+  <text x="727.5" y="867" text-anchor="middle" font-size="10.5" fill="#ffffff">os alertas por e-mail</text>
+
+  <path d="M205,166 L372,248" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M520,166 L500,248" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M340,300 L227,300" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M340,335 L282,335 L282,480 L227,480" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M437.5,350 L437.5,428" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M437.5,530 L437.5,608" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M340,518 L300,518 L300,650 L227,650" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M127.5,530 L127.5,595" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M535,470 L727.5,470 L727.5,788" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M535,840 L638,840" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+  <path d="M727.5,890 L727.5,915 L127.5,915 L127.5,892" fill="none" stroke="#707070" stroke-width="1.3" stroke-dasharray="7 5" marker-end="url(#ponta)"/>
+
+  <text x="228" y="190" text-anchor="end" font-size="10.5" fill="#222222">chamam a API administrativa</text>
+  <text x="228" y="202" text-anchor="end" font-size="9.5" fill="#333333">[JSON/HTTPS, JWT de funcionário]</text>
+
+  <text x="530" y="190" font-size="10.5" fill="#222222">autentica, acompanha e responde</text>
+  <text x="530" y="202" font-size="9.5" fill="#333333">[JSON/HTTPS, CPF e JWT do cliente]</text>
+
+  <text x="282.5" y="281" text-anchor="middle" font-size="10.5" fill="#222222">valida o token</text>
+  <text x="282.5" y="293" text-anchor="middle" font-size="9.5" fill="#333333">[JWT do cliente]</text>
+
+  <text x="283.5" y="496" text-anchor="middle" font-size="10.5" fill="#222222">autentica pelo CPF</text>
+  <text x="283.5" y="508" text-anchor="middle" font-size="9.5" fill="#333333">[POST /autenticacao]</text>
+
+  <text x="447" y="386" font-size="10.5" fill="#222222">encaminha</text>
+  <text x="447" y="398" font-size="9.5" fill="#333333">[HTTP, VPC Link]</text>
+
+  <text x="447" y="566" font-size="10.5" fill="#222222">envia e-mail</text>
+  <text x="447" y="578" font-size="9.5" fill="#333333">[SMTP]</text>
+
+  <text x="263.5" y="667" text-anchor="middle" font-size="10.5" fill="#222222">lê e grava</text>
+  <text x="263.5" y="679" text-anchor="middle" font-size="9.5" fill="#333333">[JDBC]</text>
+
+  <text x="137" y="556" font-size="10.5" fill="#222222">consulta o cliente</text>
+  <text x="137" y="568" font-size="9.5" fill="#333333">[JDBC, papel de leitura]</text>
+
+  <text x="562" y="440" font-size="10.5" fill="#222222">envia transações, erros,</text>
+  <text x="562" y="452" font-size="10.5" fill="#222222">logs e eventos</text>
+  <text x="562" y="464" font-size="9.5" fill="#333333">[agente Java, HTTPS]</text>
+
+  <text x="594" y="821" text-anchor="middle" font-size="10.5" fill="#222222">envia métricas</text>
+  <text x="594" y="833" text-anchor="middle" font-size="9.5" fill="#333333">[HTTPS]</text>
+
+  <text x="430" y="933" text-anchor="middle" font-size="10.5" fill="#222222">lê as métricas da função e do banco</text>
+  <text x="430" y="945" text-anchor="middle" font-size="9.5" fill="#333333">[API da AWS, a cada 5 minutos]</text>
+
+  <text x="15" y="1005" font-size="15" font-weight="bold" fill="#222222">[Contêiner] Diagrama de Componentes: a oficina mecânica na AWS</text>
+  <text x="15" y="1024" font-size="10.5" fill="#555555">O ambiente é criado e destruído a cada uso, em quatro repositórios (ADR-030); a borda está no ADR-036 e a observabilidade no ADR-038.</text>
+</svg>
