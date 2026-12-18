@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="1040" viewBox="0 0 830 1040" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="cheia" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+    <marker id="aberta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10" fill="none" stroke="#333333" stroke-width="1.3"/>
+    </marker>
+  </defs>
+  <rect width="830" height="1040" fill="#ffffff"/>
+
+  <rect x="15" y="15" width="800" height="960" fill="none" stroke="#666666" stroke-width="1.2"/>
+  <path d="M15,15 L222,15 L222,31 L214,39 L15,39 Z" fill="#ffffff" stroke="#666666" stroke-width="1.2"/>
+  <text x="23" y="32" font-size="12" fill="#222222">sd autenticacao_do_cliente</text>
+
+  <circle cx="55" cy="56" r="7" fill="none" stroke="#333333" stroke-width="1.4"/>
+  <path d="M55,63 L55,80 M43,69 L67,69 M55,80 L45,93 M55,80 L65,93" fill="none" stroke="#333333" stroke-width="1.4"/>
+  <text x="55" y="108" text-anchor="middle" font-size="11" fill="#222222">:Cliente</text>
+
+  <rect x="150" y="60" width="110" height="40" fill="#f1c232"/>
+  <text x="205" y="76" text-anchor="middle" font-size="10" fill="#222222">&lt;&lt;HTTP API&gt;&gt;</text>
+  <text x="205" y="91" text-anchor="middle" font-size="11" fill="#222222">:API Gateway</text>
+
+  <rect x="290" y="60" width="110" height="40" fill="#f1c232"/>
+  <text x="345" y="76" text-anchor="middle" font-size="10" fill="#222222">&lt;&lt;Lambda&gt;&gt;</text>
+  <text x="345" y="91" text-anchor="middle" font-size="11" fill="#222222">:Autenticação</text>
+
+  <rect x="430" y="60" width="110" height="40" fill="#f1c232"/>
+  <text x="485" y="76" text-anchor="middle" font-size="10" fill="#222222">&lt;&lt;PostgreSQL&gt;&gt;</text>
+  <text x="485" y="91" text-anchor="middle" font-size="11" fill="#222222">:Banco de dados</text>
+
+  <rect x="570" y="60" width="110" height="40" fill="#f1c232"/>
+  <text x="625" y="76" text-anchor="middle" font-size="10" fill="#222222">&lt;&lt;Lambda&gt;&gt;</text>
+  <text x="625" y="91" text-anchor="middle" font-size="11" fill="#222222">:Autorizador</text>
+
+  <rect x="700" y="60" width="110" height="40" fill="#f1c232"/>
+  <text x="755" y="76" text-anchor="middle" font-size="10" fill="#222222">&lt;&lt;Spring Boot&gt;&gt;</text>
+  <text x="755" y="91" text-anchor="middle" font-size="11" fill="#222222">:API REST</text>
+
+  <path d="M55,114 L55,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M205,100 L205,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M345,100 L345,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M485,100 L485,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M625,100 L625,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M755,100 L755,968" fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="6 5"/>
+
+  <rect x="199" y="135" width="12" height="512" fill="#4472c4"/>
+  <rect x="339" y="165" width="12" height="433" fill="#4472c4"/>
+  <rect x="479" y="323" width="12" height="27" fill="#4472c4"/>
+  <rect x="199" y="692" width="12" height="270" fill="#4472c4"/>
+  <rect x="619" y="718" width="12" height="29" fill="#4472c4"/>
+  <rect x="749" y="872" width="12" height="55" fill="#4472c4"/>
+
+  <text x="65" y="118" font-size="10.5" fill="#222222">POST /autenticacao</text>
+  <text x="65" y="130" font-size="9.5" fill="#333333">[CPF no corpo]</text>
+  <path d="M55,137 L197,137" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+
+  <text x="219" y="160" font-size="10.5" fill="#222222">invoca a função</text>
+  <path d="M211,167 L337,167" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+
+  <path d="M351,180 L381,180 L381,198 L353,198" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <text x="389" y="193" font-size="10.5" fill="#222222">valida o CPF</text>
+
+  <rect x="120" y="210" width="435" height="412" fill="none" stroke="#666666" stroke-width="1.2"/>
+  <path d="M120,210 L158,210 L158,222 L152,228 L120,228 Z" fill="#ffffff" stroke="#666666" stroke-width="1.2"/>
+  <text x="128" y="223" font-size="11" fill="#222222">alt</text>
+  <text x="219" y="244" font-size="10.5" fill="#222222">[corpo ou CPF inválido]</text>
+  <text x="275" y="256" text-anchor="middle" font-size="10.5" fill="#222222">400</text>
+  <path d="M339,263 L213,263" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+  <path d="M120,276 L555,276" fill="none" stroke="#666666" stroke-width="1.1" stroke-dasharray="7 5"/>
+  <text x="219" y="294" font-size="10.5" fill="#222222">[CPF válido]</text>
+
+  <text x="359" y="306" font-size="10.5" fill="#222222">busca o cliente</text>
+  <text x="359" y="318" font-size="9.5" fill="#333333">[papel de leitura]</text>
+  <path d="M351,325 L477,325" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <text x="369" y="340" font-size="10.5" fill="#222222">o cliente, se houver</text>
+  <path d="M479,348 L353,348" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <rect x="140" y="362" width="400" height="248" fill="none" stroke="#666666" stroke-width="1.2"/>
+  <path d="M140,362 L178,362 L178,374 L172,380 L140,380 Z" fill="#ffffff" stroke="#666666" stroke-width="1.2"/>
+  <text x="148" y="375" font-size="11" fill="#222222">alt</text>
+  <text x="219" y="396" font-size="10.5" fill="#222222">[não cadastrado]</text>
+  <text x="275" y="408" text-anchor="middle" font-size="10.5" fill="#222222">401</text>
+  <path d="M339,415 L213,415" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+  <path d="M140,426 L540,426" fill="none" stroke="#666666" stroke-width="1.1" stroke-dasharray="7 5"/>
+  <text x="219" y="444" font-size="10.5" fill="#222222">[inativo]</text>
+  <text x="275" y="456" text-anchor="middle" font-size="10.5" fill="#222222">403</text>
+  <path d="M339,463 L213,463" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+  <path d="M140,474 L540,474" fill="none" stroke="#666666" stroke-width="1.1" stroke-dasharray="7 5"/>
+  <text x="219" y="492" font-size="10.5" fill="#222222">[ativo]</text>
+  <path d="M351,497 L381,497 L381,515 L353,515" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <text x="389" y="503" font-size="10.5" fill="#222222">assina o JWT</text>
+  <text x="389" y="515" font-size="9.5" fill="#333333">perfil CLIENTE</text>
+  <text x="275" y="529" text-anchor="middle" font-size="10.5" fill="#222222">200, token de 60 min</text>
+  <path d="M339,536 L213,536" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+  <path d="M140,548 L540,548" fill="none" stroke="#666666" stroke-width="1.1" stroke-dasharray="7 5"/>
+  <text x="219" y="565" font-size="10.5" fill="#222222">[falha no banco</text>
+  <text x="219" y="577" font-size="10.5" fill="#222222">ou nos segredos]</text>
+  <text x="275" y="589" text-anchor="middle" font-size="10.5" fill="#222222">500</text>
+  <path d="M339,596 L213,596" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <text x="130" y="638" text-anchor="middle" font-size="10.5" fill="#222222">a resposta</text>
+  <path d="M199,645 L57,645" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <text x="65" y="664" font-size="10.5" fill="#222222">GET /api/v1/</text>
+  <text x="65" y="676" font-size="10.5" fill="#222222">acompanhamento/{codigo}</text>
+  <text x="65" y="688" font-size="9.5" fill="#333333">[JWT do cliente]</text>
+  <path d="M55,694 L197,694" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+
+  <text x="495" y="713" font-size="10.5" fill="#222222">valida o token</text>
+  <path d="M211,720 L617,720" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <text x="495" y="738" font-size="10.5" fill="#222222">{isAuthorized}</text>
+  <path d="M619,745 L213,745" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <rect x="30" y="760" width="775" height="180" fill="none" stroke="#666666" stroke-width="1.2"/>
+  <path d="M30,760 L68,760 L68,772 L62,778 L30,778 Z" fill="#ffffff" stroke="#666666" stroke-width="1.2"/>
+  <text x="38" y="773" font-size="11" fill="#222222">alt</text>
+  <text x="65" y="794" font-size="10.5" fill="#222222">[recusado]</text>
+  <text x="130" y="806" text-anchor="middle" font-size="10.5" fill="#222222">403</text>
+  <path d="M199,813 L57,813" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+  <path d="M30,826 L805,826" fill="none" stroke="#666666" stroke-width="1.1" stroke-dasharray="7 5"/>
+  <text x="65" y="844" font-size="10.5" fill="#222222">[autorizado]</text>
+  <text x="635" y="855" font-size="10.5" fill="#222222">encaminha com o</text>
+  <text x="635" y="867" font-size="10.5" fill="#222222">X-Request-Id</text>
+  <path d="M211,874 L747,874" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <path d="M761,885 L791,885 L791,903 L763,903" fill="none" stroke="#333333" stroke-width="1.2" marker-end="url(#cheia)"/>
+  <text x="741" y="892" text-anchor="end" font-size="10.5" fill="#222222">confere o JWT</text>
+  <text x="741" y="904" text-anchor="end" font-size="10.5" fill="#222222">e o dono da OS</text>
+  <text x="635" y="918" font-size="10.5" fill="#222222">200, ou 404</text>
+  <path d="M749,925 L213,925" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <text x="130" y="953" text-anchor="middle" font-size="10.5" fill="#222222">a resposta</text>
+  <path d="M199,960 L57,960" fill="none" stroke="#333333" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#aberta)"/>
+
+  <text x="15" y="1004" font-size="15" font-weight="bold" fill="#222222">[Sequência] Autenticação do cliente pelo CPF</text>
+  <text x="15" y="1023" font-size="10.5" fill="#555555">A função emite o JWT do cliente (ADR-033 e ADR-034); nas rotas do cliente, o autorizador o confere na borda e a aplicação confere de novo.</text>
+</svg>

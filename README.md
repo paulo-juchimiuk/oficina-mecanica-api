@@ -10,17 +10,36 @@ A oficina atende, diagnostica, executa e entrega usando anotação manual e plan
 
 A primeira versão substituiu a planilha pelo registro que o próprio fluxo de trabalho produz: cada mudança de status é gravada com data e hora pela ação que a causou, o orçamento nasce dos itens lançados e vai ao cliente para aprovação, a peça é separada para a OS na aprovação do orçamento e só sai do saldo quando o Mecânico a retira, e o cliente acompanha a própria Ordem de Serviço sem depender de telefonema.
 
-**O objetivo desta fase é evoluir essa aplicação para garantir qualidade, resiliência e escalabilidade.** A mudança de fundo é arquitetural, e ela deixa de ser promessa de documento porque o build prova: as dependências apontam para o centro e o framework não entra no anel dos casos de uso. Sobre essa base, o atendimento ganha o que o fluxo pedia e não tinha: o cliente pede serviço já na abertura, a fila mostra primeiro o que está na bancada e esconde o que já saiu, a resposta ao orçamento chega de fora por notificação, e cada mudança de status é avisada ao cliente por e-mail.
+A segunda versão fez a arquitetura e o ambiente sustentarem essa operação:
+- **a arquitetura** passou a ser Clean Architecture, com a regra de dependência provada no build (ADR-025);
+- **o atendimento** ganhou o pedido inicial na abertura, a fila de atendimento, a resposta ao orçamento por notificação externa e o aviso por e-mail a cada mudança de status (ADR-026);
+- **o ambiente** passou a nascer de código, no Kubernetes, publicado por pipeline e com escala automática pela CPU (ADR-027, ADR-029).
 
-A outra metade do objetivo é o ambiente. Ele deixa de depender de alguém lembrar a sequência de comandos: o cluster e o banco nascem de código, pela pipeline ou pelo terminal, e são destruídos ao fim de cada uso; cada merge na `homologacao` e na `main` é construído e testado pela pipeline e, com o ambiente de pé, publicado nele; a publicação troca as réplicas sem perder chamada, e a aplicação ganha réplicas quando a carga sobe e as devolve quando ela cai.
+**O objetivo desta fase é elevar a aplicação a um nível de operação corporativa**, com práticas de nuvem, infraestrutura como código, segurança e observabilidade. A oficina se expandiu para várias unidades, a base de clientes cresce, e a direção quer cinco coisas:
+
+| O que a direção quer | A resposta |
+|---|---|
+| Controlar acessos e autenticações com segurança | O cliente se identifica pelo CPF numa função serverless, que emite um JWT de emissor próprio. O API Gateway confere esse token na borda, e a aplicação o confere de novo, junto com o dono da OS (ADR-033, ADR-034, ADR-036) |
+| Monitorar o ambiente e detectar gargalos em tempo real | O New Relic recebe a latência das APIs, a CPU e a memória do cluster, a saúde, os logs em JSON com o identificador de cada requisição e as falhas, e alerta por e-mail a falha no processamento das ordens de serviço (RFC-004, ADR-038) |
+| Adotar soluções serverless para autenticação e notificações | A autenticação é uma função na AWS Lambda. O aviso ao cliente continua na aplicação, atômico com a transição que o gera: levá-lo para uma função quebraria essa garantia ou exigiria uma fila (ADR-035) |
+| Segregar a aplicação em repositórios organizados com CI/CD completo | Quatro repositórios, cada um com a própria pipeline, branches protegidas e publicação por pull request em homologação e em produção (ADR-030, ADR-032, ADR-037) |
+| Melhorar e documentar a modelagem do banco de dados | O banco passa a ser gerenciado, um Amazon RDS for PostgreSQL 18 (ADR-031). O [documento do banco](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco/blob/main/docs/banco.md) traz a justificativa, os ajustes no modelo, o diagrama ER e os relacionamentos |
 
 O recorte segue sendo de MVP: back-end, com gestão de ordens de serviço, clientes e peças, e a única tela é a página pública de resposta ao orçamento.
 
-## Documentação DDD
+## Documentação
 
-Event Storming dos dois fluxos, Domain Storytelling (AS-IS e TO-BE), Context Map com os subdomínios, modelo de domínio, Linguagem Ubíqua e o C4 nos níveis de Contexto e de Contêiner.
-
-**Link da documentação:** https://miro.com/app/board/uXjVHuneCTk=/?share_link_id=665030044859
+| O quê | Onde |
+|---|---|
+| Os quatro repositórios, cada um com as instruções de execução e o próprio desenho no README | este, [`oficina-mecanica-infra-kubernetes`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes), [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco) e [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao) |
+| O Diagrama de Componentes e os diagramas de sequência da autenticação e da abertura de OS | [Desenho da arquitetura](#desenho-da-arquitetura), neste README |
+| O desenho de cada repositório | a API REST em [Desenho da arquitetura](#desenho-da-arquitetura); o cluster, o banco e a autenticação na seção "O desenho" do README de cada um: [cluster](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-kubernetes#o-desenho), [banco](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco#o-desenho), [autenticação](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao#o-desenho) |
+| O banco de dados: a justificativa da escolha, os ajustes no modelo relacional, o diagrama ER e os relacionamentos | [`docs/banco.md`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco/blob/main/docs/banco.md), no repositório do banco |
+| Os RFCs, as propostas das decisões técnicas da fase | [`docs/rfcs/`](docs/rfcs/), do RFC-001 ao RFC-004 |
+| Os ADRs, as 38 decisões de arquitetura | [`docs/decisoes.md`](docs/decisoes.md) |
+| O contrato da API, o Swagger e a collection do Postman | [Collection das APIs](#collection-das-apis-swagger-contrato-openapi-e-postman), neste README |
+| A estratégia de testes | [`docs/estrategia-testes.md`](docs/estrategia-testes.md) |
+| A documentação DDD: Event Storming dos dois fluxos, Domain Storytelling (AS-IS e TO-BE), Context Map com os subdomínios, modelo de domínio, Linguagem Ubíqua e o C4 nos níveis de Contexto e de Contêiner | [quadro no Miro](https://miro.com/app/board/uXjVHuneCTk=/?share_link_id=665030044859) |
 
 ## Vídeo de demonstração
 
@@ -73,13 +92,35 @@ A **listagem sem filtro** devolve a fila de atendimento nesta ordem de prioridad
 
 ## Desenho da arquitetura
 
-O diagrama de componentes segue o C4 Model e continua o C4 de Contexto e de Contêiner da documentação DDD: ele abre o contêiner da API REST.
+Os desenhos seguem as notações da disciplina de Documentação de Arquiteturas de Soluções: o C4 Model para contêineres e componentes, continuando o C4 de Contexto e de Contêiner da documentação DDD, e o diagrama de sequência da UML para os fluxos. O ambiente desenhado é criado e destruído a cada uso (ADR-030).
 
-### Componentes da aplicação
+### Diagrama de Componentes
 
-![Diagrama de componentes da API REST: controllers, casos de uso, entidades e gateways, com o banco de dados e o serviço de e-mail](docs/arquitetura/componentes.svg)
+![Diagrama de Componentes: as pessoas chamam o API Gateway, que valida o token do cliente no autorizador, leva a autenticação à função e encaminha à API REST no EKS; a função e a API leem o banco RDS, a API envia e-mail, e o New Relic recebe a aplicação e o cluster e lê o CloudWatch](docs/arquitetura/diagrama-de-componentes.svg)
 
-Os pacotes de cada contexto delimitado estão em "Estrutura do projeto", e a regra de dependência, com o teste que a prova, no ADR-025. Onde a aplicação roda na nuvem, a rede, o cluster e o banco, está nos READMEs dos repositórios de infraestrutura, listados em "O ambiente na AWS".
+A solução inteira na AWS: a nuvem, a borda, as APIs, a função de autenticação, o banco gerenciado e o monitoramento no New Relic. O nome é o que o enunciado dá ao desenho, e o nível é o de contêiner, como o Container Diagram do C4 Model: o diagrama de componentes do C4 abre um contêiner só, e esta visão atravessa vários. O nível de componente da API REST está mais abaixo.
+
+### Diagramas de sequência
+
+#### Autenticação do cliente
+
+![Diagrama de sequência da autenticação: o cliente envia o CPF ao gateway, a função valida, consulta o banco e devolve o JWT; depois, o cliente acompanha a OS com o token, o autorizador o valida e a API REST confere o token e o dono da OS](docs/arquitetura/sequencia-autenticacao.svg)
+
+O cliente obtém o JWT pelo CPF na função de autenticação e o usa nas rotas de acompanhamento. Lá, o autorizador o confere na borda, e a aplicação o confere de novo, junto com o dono da OS. Sem o cabeçalho `Authorization`, o gateway responde 401 antes de chamar o autorizador.
+
+#### Abertura de ordem de serviço
+
+![Diagrama de sequência da abertura de OS: o atendente, autenticado pelo login, envia o pedido ao gateway, que encaminha à API REST; a API confere o cliente e o dono do veículo, abre a OS em RECEBIDA, grava e avisa o cliente por e-mail](docs/arquitetura/sequencia-abertura-de-os.svg)
+
+O funcionário, autenticado pelo login, abre a OS. A aplicação confere o cliente e o dono do veículo, grava a OS em `RECEBIDA` e avisa o cliente por e-mail, numa transação só.
+
+### Componentes da API REST
+
+![Diagrama de componentes da API REST: controllers e presenters, casos de uso, entidades e portas, gateways e configuração, com o API Gateway, o banco de dados, o serviço de e-mail e o New Relic](docs/arquitetura/api-rest.svg)
+
+O contêiner da API REST aberto, no nível de componente do C4 Model: os quatro pacotes de cada contexto delimitado, com as dependências apontando para o domínio. Os pacotes estão em "Estrutura do projeto", e a regra de dependência, com o teste que a prova, no ADR-025.
+
+O cluster, o banco e a autenticação têm o próprio desenho no README de cada repositório, e o diagrama entidade-relacionamento está no [documento do banco](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco/blob/main/docs/banco.md).
 
 ## Pré-requisitos
 
@@ -125,7 +166,7 @@ O que já vem carregado: **uma Ordem de Serviço em cada um dos sete status**, c
 - Banco: PostgreSQL 18 em `localhost:5432` (base, usuário e senha `oficina`, `oficina` e `oficina_local`, apenas para o ambiente local). O papel só de leitura `autenticacao` nasce na migration com a senha `autenticacao_local`, também só para o ambiente local; na nuvem, a senha vem do Secrets Manager
 - Caixa de e-mail do ambiente: `http://localhost:8025`. É onde chegam o orçamento e o aviso de cada mudança de status, sem provedor externo e sem credencial (ADR-007).
 
-## Collection das APIs: Swagger e contrato OpenAPI
+## Collection das APIs: Swagger, contrato OpenAPI e Postman
 
 Com o ambiente de pé:
 
@@ -138,6 +179,13 @@ As duas primeiras servem a especificação **gerada a partir do código**, e ela
 A documentação, o login, a página de resposta ao orçamento (`/acompanhamento.html`) e as duas sondas de saúde (`/actuator/health/liveness` e `/actuator/health/readiness`) são públicos: a página pelo ADR-026, porque é estática e só pede o CPF, e as sondas porque o Kubernetes as consulta sem credencial. As sondas leem só o estado de disponibilidade da própria aplicação, sem consultar banco nem e-mail, então uma chamada anônima não gera trabalho fora dela. A raiz `/actuator/health` exige JWT, e nenhum outro endpoint do actuator é exposto. As três rotas de acompanhamento exigem o **JWT do cliente** (ADR-033), e todas as demais **sob `/api/v1`** exigem o **JWT de funcionário**.
 
 **A superfície do cliente fica na nuvem.** O JWT do cliente é emitido pela função de autenticação por CPF, que existe só no ambiente na AWS, atrás do API Gateway. No ambiente local a página de resposta abre, em http://localhost:8080/acompanhamento.html?codigo=ACMP-e5a312adaec084e9ea783e0ff3f142a6, a Ordem de Serviço que a carga deixa aguardando aprovação, e avisa que a identificação pelo CPF não está disponível ali; o ciclo da OS se percorre inteiro pelas rotas de funcionário até `AGUARDANDO_APROVACAO`, e a aprovação pelo cliente se demonstra pelo gateway, com os comandos do README do [`oficina-mecanica-autenticacao`](https://github.com/paulo-juchimiuk/oficina-mecanica-autenticacao#como-conferir).
+
+**A collection do Postman**, [`docs/oficina-demo.postman_collection.json`](docs/oficina-demo.postman_collection.json), percorre a solução pelo API Gateway:
+- **Demonstração:** a autenticação do cliente pelo CPF, o acompanhamento sem e com o token, e uma OS da abertura até `ENTREGUE`.
+- **Preparação do painel:** leva a OS da carga que está em diagnóstico até `ENTREGUE`, para o tempo médio por status do dashboard ter as três barras.
+- **Alerta:** uma transição com o e-mail parado.
+
+A variável `gateway` recebe o endereço do gateway, que o resumo do `apply` do repositório da autenticação mostra. Com `http://localhost:8080`, as chamadas de funcionário rodam contra o Docker Compose, e as do cliente pedem o gateway.
 
 ## Autenticação
 
@@ -401,6 +449,8 @@ Um banco de documentos foi descartado pelo mesmo motivo: ele resolveria bem a le
 Na nuvem, o PostgreSQL é o Amazon RDS for PostgreSQL 18, gerenciado, num repositório de Terraform próprio, o [`oficina-mecanica-infra-banco`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco): a mesma major do ambiente local, sem endereço público e em sub-redes privadas (ADR-031). O schema e os dados continuam sendo desta aplicação, pelo Flyway e pela carga de demonstração.
 
 O raciocínio completo, com a alternativa recusada e a política de versão, está no **ADR-002**, no **ADR-016** e no **ADR-031**.
+
+O documento do banco, com o que o modelo relacional mudou nesta fase, como o schema garante consistência e performance nos acessos novos, e o diagrama entidade-relacionamento com a explicação de cada relacionamento, está no [`docs/banco.md`](https://github.com/paulo-juchimiuk/oficina-mecanica-infra-banco/blob/main/docs/banco.md) do repositório do banco.
 
 ## Estrutura do projeto
 
